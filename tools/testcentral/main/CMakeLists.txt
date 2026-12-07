@@ -1,0 +1,7 @@
+idf_component_register(SRCS "main.c" INCLUDE_DIRS "." REQUIRES nvs_flash bt)
+if(DEFINED ENV{TC_TARGET})
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE TC_TARGET="$ENV{TC_TARGET}")
+endif()
+if(DEFINED ENV{TC_TARGET_RANDOM})
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE TC_TARGET_RANDOM=1)   # the DUT uses a random address (XInput mode)
+endif()

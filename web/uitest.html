@@ -1,0 +1,112 @@
+<!DOCTYPE html><meta charset="utf-8"><title>tapdeck ui test</title>
+<!-- Scripted click-through of index.html against the demo board, at phone and desktop width, English and zh-TW. Run: tools/webtest.sh -->
+<pre id="out">running</pre><iframe id="f" style="width:1000px;height:900px"></iframe>
+<script>addEventListener('error',(e)=>{document.getElementById('out').textContent+='\nERR '+e.message;});addEventListener('unhandledrejection',(e)=>{document.getElementById('out').textContent+='\nREJ '+e.reason;});</script>
+<script type="module">
+const out = []; let fails = 0;
+const ok = (c, m) => { document.getElementById('out').textContent = 'running\n' + out.join('\n'); out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const f = document.getElementById('f');
+async function open(width, query) {
+  if (f.contentWindow && f.contentWindow.__tapdeck) { const T = f.contentWindow.__tapdeck; T.dirty = false; T.update = null; }   // no beforeunload prompt
+  f.style.width = width + 'px'; f.src = `index.html?demo&${query}&n=${++open.n}#pins`;
+  await new Promise((r) => f.addEventListener('load', r, { once: true })); await sleep(500);
+  return [f.contentWindow, f.contentDocument];
+}
+open.n = 0;
+let w, d, S;
+const fire = (el, type = 'change') => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+const $t = (k, root = d) => [...root.querySelectorAll(`[data-t="${k}"]`)];
+const row = (g) => d.querySelector(`[data-t="pin-row"][data-gpio="${g}"]`);
+const setSel = (el, v) => { el.value = String(v); fire(el); };
+const tab = async (k) => { $t('tab-' + k)[0].click(); await sleep(50); };
+const noOverflow = (m) => ok(d.documentElement.scrollWidth <= d.documentElement.clientWidth, `no sideways overflow: ${m}`);
+const hasRawKey = () => /\{\w+\}|\b(?:tab|pin|dev|fw|keys|layout|act|msg)\.[a-zA-Z.]+\b/.test(d.getElementById('view').textContent);
+
+async function main(width, lang) {
+  [w, d] = await open(width, 'lang=' + lang); S = w.__tapdeck;
+  const tag = `[${width}px ${lang}]`;
+  ok(S.cfg && S.cfg.name === 'demo-pad' && !S.dirty, `${tag} connected to the demo board`);
+  ok(d.documentElement.lang === (lang === 'en' ? 'en' : 'zh-Hant-TW'), `${tag} html lang attribute`);
+  noOverflow(tag + ' pins');
+  if (width < 500) ok($t('pin-row').length === 13 && $t('pin-row').every((r) => r.getBoundingClientRect().width <= width), `${tag} 13 pin rows fit the width`);
+  setSel($t('role', row(5))[0], 1); await sleep(50);
+  ok(S.cfg.pins[5].role === 1 && S.dirty && d.body.classList.contains('dirty'), `${tag} role change marks the config unsaved`);
+  ok(d.getElementById('apply').getBoundingClientRect().bottom <= f.clientHeight && d.getElementById('apply').offsetParent !== null, `${tag} Apply button is visible`);
+  setSel($t('role', row(6))[0], 2); await sleep(50);
+  const A = S.cfg.pins[6], B = S.cfg.pins[A.peer];
+  ok(A.role === 2 && B.role === 3 && B.peer === 6 && A.peer !== 8 && A.peer !== 9, `${tag} encoder pairs with a free pin`);
+  setSel($t('role', row(6))[0], 0); await sleep(50);
+  ok(S.cfg.pins.every((p) => p.role !== 3), `${tag} unassigning an encoder frees its B pin`);
+  setSel($t('role', row(6))[0], 2); await sleep(50);
+  ok(!!row(6).querySelector('[data-t="enc-b"]'), `${tag} choosing a role opens the row's settings`);
+  $t('expand', row(6))[0].click(); await sleep(50);
+  ok(width >= 900 || !row(6).querySelector('[data-t="enc-b"]'), `${tag} tapping the chevron closes the row`);
+  noOverflow(tag + ' pins expanded');
+  // analog pin: calibration lives in the row
+  setSel($t('role', row(0))[0], 4); await sleep(50);
+  ok(!!row(0).querySelector('[data-t="use-center"]'), `${tag} analog calibration is inside its pin row`);
+  noOverflow(tag + ' analog');
+
+  await tab('layout');
+  $t('autofill')[0].click(); await sleep(50);
+  const L = S.cfg.layout, placed = S.cfg.pins.map((p, i) => (L.pos[i][0] !== 255 ? i : -1)).filter((i) => i >= 0);
+  ok(L.cols === 3 && placed.length === 4 && placed.every((i) => S.cfg.pins[i].role !== 0 && S.cfg.pins[i].role !== 3), `${tag} auto layout places the 4 used pins`);
+  $t('cols')[0].querySelectorAll('button')[1].click(); await sleep(50);   // + column
+  $t('layout-cell')[0].click(); await sleep(50); $t('layout-empty')[0].click(); await sleep(50);
+  ok(S.pick === null && S.cfg.layout.pos.filter((p) => p[0] !== 255).length === 4, `${tag} tap a pin then an empty cell moves it`);
+  noOverflow(tag + ' layout');
+  hasRawKey() && ok(false, `${tag} layout shows a raw key`);
+
+  await tab('keys');
+  const cells = $t('key-cell'); ok(cells.length === 3, `${tag} key map: one cell per button or encoder`);
+  noOverflow(tag + ' keys');
+  const encCell = $t('key-cell').find((c) => +c.dataset.pin === 6); encCell.click(); await sleep(50);
+  ok(!!$t('editor')[0] && $t('dir-cw').length + $t('dir-ccw').length === 2, `${tag} selecting an encoder opens the editor with a CW/CCW switch`);
+  const ed = $t('editor')[0]; ok(ed.getBoundingClientRect().bottom <= f.clientHeight + 1, `${tag} the editor is inside the screen`);
+  $t('dir-ccw')[0].click(); await sleep(50);
+  setSel($t('act-type')[0], 6); await sleep(50);
+  setSel($t('act-param')[0], 0xEA); await sleep(50);
+  ok(S.cfg.keymap[0][26 + 6].type === 6 && S.cfg.keymap[0][26 + 6].param === 0xEA, `${tag} encoder CCW on layer 0 set to Volume down`);
+  setSel($t('act-type')[0], 2); await sleep(50);
+  ok(!!$t('mod-Shift')[0] || !!d.querySelector('[data-t^="mod-"]'), `${tag} key action shows modifier chips`);
+  setSel($t('act-type')[0], 6); await sleep(50); setSel($t('act-param')[0], 0xEA); await sleep(50);
+  $t('layer-1')[0].click(); await sleep(50);
+  ok(S.layer === 1 && S.cfg.keymap[1][0].type === 1, `${tag} layer 1 starts transparent`);
+  hasRawKey() && ok(false, `${tag} keys shows a raw key`);
+  $t('editor-close')[0] && $t('editor-close')[0].click(); await sleep(30);
+
+  await tab('device');
+  noOverflow(tag + ' device');
+  const nm = $t('dev-name')[0]; nm.value = 'bench-9'; fire(nm, 'input'); await sleep(20);
+  ok(S.cfg.name === 'bench-9', `${tag} name edit`);
+  d.getElementById('apply').click(); await sleep(400);
+  ok(!S.dirty && d.getElementById('status').textContent.startsWith('bench-9'), `${tag} Apply stores the config and clears the bar`);
+  const back = await S.dev.readConfig();
+  ok(back.name === 'bench-9' && back.keymap[0][32].param === 0xEA && back.pins[6].role === 2 && back.layout.cols === 4, `${tag} the board holds the edited config`);
+  hasRawKey() && ok(false, `${tag} device shows a raw key`);
+
+  if (lang === 'en' && width >= 900) {   // mode switch, firmware update: once is enough
+    setSel($t('dev-mode')[0], 1); await sleep(100);
+    ok(S.cfg.gamepadMode === 1 && /pair it again/.test(d.getElementById('view').textContent) && S.dirty, `${tag} choosing XInput warns about re-pairing`);
+    d.getElementById('apply').click(); await sleep(600);
+    ok(!S.dev && /pair it again/.test(d.getElementById('msg').textContent) && !!$t('msg-action')[0], `${tag} a mode change ends the session, with a Connect again button`);
+    $t('msg-action')[0].click(); await sleep(800); await tab('device');
+    ok(!!$t('fwcard')[0] && /Running/.test($t('fwcard')[0].textContent), `${tag} update card is shown`);
+    const img = new Uint8Array(0x2000 + 7); img[0] = 0xE9; img[12] = 5; new DataView(img.buffer).setUint32(0x20, 0xABCD5432, true);
+    img.set([...'0.3'].map((c) => c.charCodeAt(0)), 0x30); img.set([...'tapdeck'].map((c) => c.charCodeAt(0)), 0x50);
+    const input = d.querySelector('[data-t="fw-file"]'), dt = new w.DataTransfer(); dt.items.add(new w.File([img], 'tapdeck.bin')); input.files = dt.files; fire(input); await sleep(300);
+    ok(/firmware 0\.3/.test($t('fwcard')[0].textContent), `${tag} a chosen file is described before sending`);
+    w.confirm = () => true;
+    $t('fw-go')[0].click(); await sleep(1500);
+    ok(/Firmware sent/.test(d.getElementById('msg').textContent) && !S.dev, `${tag} update is sent and the page lets go of the board`);
+  }
+}
+try {
+  await main(1000, 'en'); ok(true, 'finished 1000 run');
+  await main(390, 'en');
+  await main(390, 'zh-TW');
+} catch (e) { ok(false, 'exception: ' + e.stack); }
+out.push(fails ? `${fails} FAILED` : 'ALL PASS');
+document.getElementById('out').textContent = out.join('\n');
+</script>

@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: MIT
+#include "proto.h"
+#include <string.h>
+
+void tdk_proto_init(tdk_proto_t *p, tdk_proto_env_t env, const tdk_config_t *cur)
+{
+    memset(p, 0, sizeof *p);
+    p->env = env;
+    p->cur = *cur;
+    p->mtu = 23;
+}
+
+static size_t reply(uint8_t *resp, size_t cap, uint8_t op, uint8_t seq, int status, const void *data, size_t n)
+{
+    if (cap < 3 + n) return 0;
+    resp[0] = (uint8_t)(op | 0x80);
+    resp[1] = seq;
+    resp[2] = (uint8_t)status;
+    if (n) memcpy(resp + 3, data, n);
+    return 3 + n;
+}
+
+static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+
+static void ota_drop(tdk_proto_t *p)
+{
+    if (p->ota_active && p->env.ota_abort) p->env.ota_abort(p->env.ctx);
+    p->ota_active = 0;
+}
+void tdk_proto_session_end(tdk_proto_t *p) { ota_drop(p); p->staging = 0; }
+
+size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *resp, size_t cap)
+{
+    if (n < 2) return 0;
+    uint8_t op = req[0], seq = req[1];
+    const uint8_t *a = req + 2;
+    size_t an = n - 2;
+    p->post = TDK_POST_NONE;
+    switch (op) {
+    case TDK_OP_INFO: {
+        uint8_t d[8 + sizeof TDK_FW_VERSION + 3 * TDK_NPINS + 4];
+        size_t k = 0;
+        d[k++] = TDK_PROTO_VERSION;
+        d[k++] = TDK_CFG_SIZE & 0xFF; d[k++] = TDK_CFG_SIZE >> 8;
+        d[k++] = TDK_NPINS; d[k++] = TDK_NLAYERS; d[k++] = TDK_NSRC;
+        d[k++] = (uint8_t)(p->mtu & 0xFF); d[k++] = (uint8_t)(p->mtu >> 8);
+        d[k++] = sizeof TDK_FW_VERSION - 1; memcpy(d + k, TDK_FW_VERSION, sizeof TDK_FW_VERSION - 1); k += sizeof TDK_FW_VERSION - 1;
+        for (int i = 0; i < TDK_NPINS; i++) { d[k++] = tdk_pin_info[i].gpio; d[k++] = (uint8_t)tdk_pin_info[i].adc_ch; d[k++] = tdk_pin_info[i].flags; }
+        wr32(d + k, p->env.ota_max); k += 4;   // after the pins, so older pages simply ignore it
+        return reply(resp, cap, op, seq, TDK_ST_OK, d, k);
+    }
+    case TDK_OP_READ: {
+        if (an != 3) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        unsigned off = rd16(a), len = a[2];
+        if (len == 0 || len > 200 || off + len > TDK_CFG_SIZE || cap < 3 + len) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        return reply(resp, cap, op, seq, TDK_ST_OK, (const uint8_t *)&p->cur + off, len);
+    }
+    case TDK_OP_WBEGIN:
+        if (an != 2 || rd16(a) != TDK_CFG_SIZE) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        memset(p->stage, 0, sizeof p->stage);
+        p->stage_next = 0; p->staging = 1;
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    case TDK_OP_WCHUNK: {
+        if (!p->staging) return reply(resp, cap, op, seq, TDK_ST_STATE, NULL, 0);
+        if (an < 3 || rd16(a) != p->stage_next || p->stage_next + (an - 2) > TDK_CFG_SIZE) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        memcpy(p->stage + p->stage_next, a + 2, an - 2);
+        p->stage_next = (uint16_t)(p->stage_next + (an - 2));
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    }
+    case TDK_OP_WCOMMIT: {
+        if (!p->staging || p->stage_next != TDK_CFG_SIZE) return reply(resp, cap, op, seq, TDK_ST_STATE, NULL, 0);
+        p->staging = 0;
+        tdk_config_t c;
+        char err[80];
+        if (tdk_config_check(p->stage, TDK_CFG_SIZE, &c, err, sizeof err) != 0) return reply(resp, cap, op, seq, TDK_ST_INVALID, err, strlen(err));
+        if (p->env.commit && p->env.commit(p->env.ctx, &c) != 0) return reply(resp, cap, op, seq, TDK_ST_STORAGE, NULL, 0);
+        p->cur = c;
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    }
+    case TDK_OP_MONITOR:
+        if (an != 2 || a[0] > 1 || a[1] >= TDK_PULL_COUNT) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        if (p->env.monitor) p->env.monitor(p->env.ctx, a[0], a[1]);
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    case TDK_OP_FACTORY: p->post = TDK_POST_FACTORY; return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    case TDK_OP_REBOOT: p->post = TDK_POST_REBOOT; return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    case TDK_OP_FORGET:
+        if (p->env.forget_hosts) p->env.forget_hosts(p->env.ctx);
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    case TDK_OP_OTA_BEGIN: {
+        uint32_t size = an == 4 ? rd32(a) : 0;
+        ota_drop(p);
+        if (!p->env.ota_begin || size == 0 || size > p->env.ota_max) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        if (p->env.ota_begin(p->env.ctx, size) != 0) return reply(resp, cap, op, seq, TDK_ST_STORAGE, NULL, 0);
+        p->ota_active = 1; p->ota_size = size; p->ota_next = 0;
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    }
+    case TDK_OP_OTA_CHUNK: {
+        uint8_t nx[4];
+        if (!p->ota_active) return reply(resp, cap, op, seq, TDK_ST_STATE, NULL, 0);
+        if (an < 5) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        uint32_t off = rd32(a), len = (uint32_t)(an - 4);
+        wr32(nx, p->ota_next);
+        // a chunk that is not the next expected one is refused and the answer says where to continue (the page may send several in a row)
+        if (off != p->ota_next) return reply(resp, cap, op, seq, TDK_ST_STATE, nx, 4);
+        if (len > p->ota_size - off) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        if (p->env.ota_write(p->env.ctx, a + 4, len) != 0) { ota_drop(p); return reply(resp, cap, op, seq, TDK_ST_STORAGE, NULL, 0); }
+        p->ota_next += len;
+        wr32(nx, p->ota_next);
+        return reply(resp, cap, op, seq, TDK_ST_OK, nx, 4);
+    }
+    case TDK_OP_OTA_END: {
+        uint8_t nx[4];
+        if (!p->ota_active) return reply(resp, cap, op, seq, TDK_ST_STATE, NULL, 0);
+        wr32(nx, p->ota_next);
+        if (p->ota_next != p->ota_size) return reply(resp, cap, op, seq, TDK_ST_STATE, nx, 4);
+        p->ota_active = 0;
+        if (p->env.ota_end(p->env.ctx) != 0) return reply(resp, cap, op, seq, TDK_ST_INVALID, "image rejected", 14);
+        p->post = TDK_POST_REBOOT;
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    }
+    case TDK_OP_OTA_ABORT: ota_drop(p); return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    default: return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+    }
+}
+
+size_t tdk_proto_live(uint8_t *out, uint16_t levels, uint16_t pressed, uint8_t layers, const uint16_t adc[5])
+{
+    size_t k = 0;
+    out[k++] = TDK_OP_LIVE; out[k++] = 0;
+    out[k++] = (uint8_t)(levels & 0xFF); out[k++] = (uint8_t)(levels >> 8);
+    out[k++] = (uint8_t)(pressed & 0xFF); out[k++] = (uint8_t)(pressed >> 8);
+    out[k++] = layers;
+    for (int i = 0; i < 5; i++) { out[k++] = (uint8_t)(adc[i] & 0xFF); out[k++] = (uint8_t)(adc[i] >> 8); }
+    return k;
+}

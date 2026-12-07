@@ -1,0 +1,8 @@
+set(role $ENV{DTM_ROLE})
+if(NOT role)
+    set(role rx)
+endif()
+idf_component_register(SRCS "main.c" REQUIRES bt nvs_flash)
+if(role STREQUAL "tx")
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE DTM_TX=1)
+endif()

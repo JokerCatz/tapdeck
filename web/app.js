@@ -1,0 +1,445 @@
+// tapdeck config page: UI. State lives in S; render() rebuilds the current tab, live frames only repaint classes (paintLive).
+// Rules that keep it phone-friendly: nothing asynchronous calls render() (live frames, timers, progress only patch nodes), text inputs only
+// mutate state and call markDirty(), strings come from t() (never glued together), data-t attributes are hooks for the scripted test.
+import { connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, NPINS, NLAYERS, PIN_GPIO } from './tapdeck.js';
+import { KEYS, keyGroup, MODS, CONSUMER, AXES, MOUSE_BTNS, HAT, XBOX_BUTTONS, ACTION_TYPES, actionLabel } from './keys.js';
+import { t, setLang, getLang, detectLang, applyStatic } from './i18n.js';
+
+const $ = (id) => document.getElementById(id);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+};
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// ---------- state ----------
+const S = { dev: null, info: null, cfg: null, saved: null, dirty: false, tab: 'pins', layer: 0, sel: null, openPin: null, pick: null, update: null,
+  live: null, base: null, hot: {}, hotTimer: {}, demo: false, restarting: false, modeSwitch: false, keep: {} };
+const flags = (i) => (S.info ? S.info.pins[i].flags : 0), adcOf = (i) => (S.info ? S.info.pins[i].adc : i < 5 ? i : -1);
+const gpio = (i) => PIN_GPIO[i];
+const pinTitle = (i) => (S.cfg.pins[i].name ? t('pin.titleNamed', { gpio: gpio(i), name: S.cfg.pins[i].name }) : t('pin.title', { gpio: gpio(i) }));
+
+// ---------- messages, status ----------
+function say(text, kind = 'ok', ms = 4000, action) {
+  const m = $('msg');
+  m.replaceChildren(h('span', { class: 'grow' }, text), action ? h('button', { 'data-t': 'msg-action', onclick: action.fn }, action.label) : null,
+    h('button', { 'data-t': 'msg-close', 'aria-label': t('msg.close'), onclick: () => { m.className = ''; } }, '✕'));
+  m.className = 'show ' + kind;
+  clearTimeout(say.t); if (ms) say.t = setTimeout(() => { m.className = ''; }, ms);
+}
+const sayErr = (e) => say(t('msg.failed', { err: errText(e) }), 'err', 0);
+function errText(e) {
+  if (e instanceof ProtoError) return e.status === 2 ? t('err.status.2', { msg: e.message }) : t('err.status.' + e.status) || e.message;
+  return (e && e.message) || String(e);
+}
+function updateStatus() {
+  const s = $('status');
+  s.textContent = S.dev && S.cfg ? t('status.on', { name: S.cfg.name, fw: S.info.fw }) : t('status.off');
+  s.classList.toggle('on', !!S.dev);
+}
+function markDirty() {
+  S.dirty = JSON.stringify(S.cfg) !== JSON.stringify(S.saved);
+  document.body.classList.toggle('dirty', S.dirty);
+}
+addEventListener('beforeunload', (e) => { if (S.dirty || (S.update && S.update.busy)) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- connection ----------
+async function connect() {
+  try {
+    if (S.demo) { const { mockDevice } = await import('./mock.js'); S.dev = mockDevice(); }
+    else S.dev = await connectBle(navigator.bluetooth, onDisconnected);
+    S.info = await S.dev.info();
+    S.cfg = await S.dev.readConfig(); S.saved = clone(S.cfg); S.dirty = false; S.live = null; S.base = null; S.sel = null; S.openPin = null;
+    markDirty();
+    S.dev.onLive = onLive;
+    await S.dev.monitor(true, +$('pull').value);
+    $('msg').className = '';
+    $('connect').style.display = 'none'; $('disconnect').style.display = ''; $('intro').style.display = 'none'; $('app').style.display = '';
+    updateStatus(); render();
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') return;   // the chooser was cancelled
+    say(t('msg.connectFailed', { err: errText(e) }) + (S.demo ? '' : ' ' + t('msg.pairFirst')), 'err', 0);
+    try { S.dev && S.dev.close(); } catch (x) { /* ignore */ }
+    S.dev = null;
+  }
+}
+function onDisconnected() {
+  S.dev = null; S.live = null; S.dirty = false; markDirty(); updateStatus();
+  $('connect').style.display = ''; $('disconnect').style.display = 'none';
+  $('intro').style.display = ''; $('app').style.display = 'none';
+  document.body.classList.remove('has-sheet');
+  if (S.restarting) S.restarting = false;   // the message about the restart stays
+  else say(t('msg.disconnected'), 'ok', 3000);
+}
+async function disconnect() { if (S.dev) { const d = S.dev; onDisconnected(); try { await d.close(); } catch (e) { /* ignore */ } } }
+async function run(okText, fn) {
+  try { const r = await fn(); say(okText, 'ok'); return { ok: true, r }; } catch (e) { sayErr(e); return { ok: false }; }
+}
+const connectAgain = () => ({ label: t('msg.connectAgain'), fn: connect });
+
+async function applyConfig() {
+  const modeChanged = S.cfg.gamepadMode !== S.saved.gamepadMode;
+  if (modeChanged) S.restarting = true;
+  try { await S.dev.writeConfig(S.cfg); }
+  catch (e) { S.restarting = false; sayErr(e); return; }
+  S.saved = clone(S.cfg); markDirty();
+  if (modeChanged) { onDisconnected(); say(t('msg.modeSaved'), 'ok', 0, connectAgain()); return; }
+  S.info = await S.dev.info().catch(() => S.info);
+  updateStatus(); say(t('msg.saved'), 'ok');
+}
+async function discard() { S.cfg = await S.dev.readConfig(); S.saved = clone(S.cfg); markDirty(); render(); say(t('msg.discarded'), 'ok', 2500); }
+
+// ---------- live view ----------
+function onLive(f) {
+  if (!S.base) S.base = { levels: f.levels, adc: f.adc.slice() };   // what "idle" looks like: the first frame
+  S.live = f;
+  for (let i = 0; i < NPINS; i++) {
+    const lv = (f.levels >> i) & 1, bl = (S.base.levels >> i) & 1, a = adcOf(i);
+    const active = lv !== bl || (a >= 0 && Math.abs(f.adc[a] - S.base.adc[a]) > 700 && S.cfg.pins[i].role !== ROLE.ANALOG);
+    if (active) { S.hot[i] = true; clearTimeout(S.hotTimer[i]); S.hotTimer[i] = setTimeout(() => { S.hot[i] = false; paintLive(); }, 1200); }
+  }
+  paintLive();
+}
+function paintLive() {
+  const f = S.live; if (!f) return;
+  for (const e of document.querySelectorAll('[data-pin]')) {
+    const i = +e.dataset.pin, kind = e.dataset.kind, lv = (f.levels >> i) & 1, a = adcOf(i);
+    if (kind === 'dot') e.className = 'dot ' + (S.hot[i] ? 'act' : lv ? 'hi' : '');
+    else if (kind === 'chip') e.className = S.hot[i] ? 'act' : lv ? 'hi' : '';
+    else if (kind === 'row') e.classList.toggle('hot', !!S.hot[i]);
+    else if (kind === 'cell') e.classList.toggle('act', !!((f.pressed >> i) & 1) || !!S.hot[i]);
+    else if (kind === 'adc' && a >= 0) e.firstChild.style.transform = `scaleX(${f.adc[a] / 4095})`;
+    else if (kind === 'raw' && a >= 0) e.textContent = f.adc[a];
+  }
+  for (const b of document.querySelectorAll('[data-layerbtn]')) b.classList.toggle('live', !!((f.layers >> +b.dataset.layerbtn) & 1));
+}
+
+// ---------- small widgets ----------
+const sel = (opts, val, on, attrs = {}) => h('select', { ...attrs, onchange: (e) => on(e.target.value) }, opts.map((o) => (o.group
+  ? h('optgroup', { label: o.group }, o.items.map(([v, txt]) => h('option', { value: v, selected: String(v) === String(val) }, txt)))
+  : h('option', { value: o[0], selected: String(o[0]) === String(val) }, o[1]))));
+const seg = (opts, val, on, tt) => h('div', { class: 'seg', role: 'group' }, opts.map(([v, txt]) => h('button', { class: String(v) === String(val) ? 'sel' : '', 'data-t': tt ? `${tt}-${v}` : null, onclick: () => on(v) }, txt)));
+function stepper(val, min, max, on, tt, unit) {
+  const out = h('output', {}, unit ? `${val} ${unit}` : String(val));
+  const set = (v) => { v = Math.max(min, Math.min(max, v)); val = v; out.textContent = unit ? `${v} ${unit}` : String(v); on(v); };
+  return h('span', { class: 'step', 'data-t': tt }, h('button', { 'aria-label': '−', onclick: () => set(val - 1) }, '−'), out, h('button', { 'aria-label': '+', onclick: () => set(val + 1) }, '+'));
+}
+const numInput = (val, min, max, on, tt) => h('input', { type: 'number', inputmode: 'numeric', min, max, value: val, 'data-t': tt, onchange: (e) => { const v = Math.max(min, Math.min(max, Math.round(+e.target.value || 0))); e.target.value = v; on(v); } });
+const chipCheck = (label, checked, on, tt) => h('label', { class: 'chipbtn' + (checked ? ' sel' : '') }, h('input', { type: 'checkbox', checked: !!checked, 'data-t': tt, onchange: (e) => { e.target.parentNode.classList.toggle('sel', e.target.checked); on(e.target.checked); } }), label);
+const field = (label, ...ctl) => h('div', { class: 'row' }, h('label', { class: 'lab' }, label), ...ctl);
+
+// ---------- tabs ----------
+const TABS = ['pins', 'layout', 'keys', 'device'];
+function render() {
+  const nav = $('tabs');
+  nav.replaceChildren(...TABS.map((id) => h('button', { class: S.tab === id ? 'sel' : '', 'data-t': 'tab-' + id, onclick: () => { S.tab = id; render(); } }, t('tab.' + id))));
+  const keep = [...document.querySelectorAll('[data-keep]')].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]);
+  const v = $('view');
+  document.body.classList.toggle('has-sheet', S.tab === 'keys' && S.sel !== null);
+  v.replaceChildren(...[{ pins: viewPins, layout: viewLayout, keys: viewKeys, device: viewDevice }[S.tab]()].flat());
+  for (const [k, l, tp] of keep) { const e = document.querySelector(`[data-keep="${k}"]`); if (e) { e.scrollLeft = l; e.scrollTop = tp; } }
+  paintLive(); markDirty();
+}
+
+// ----- pins -----
+function freeEncoderPeer(i) {
+  const p = S.cfg.pins, q = p[i];
+  if (q.role === ROLE.ENC_A || q.role === ROLE.ENC_B) { const o = q.peer; p[o].role = ROLE.UNUSED; p[o].peer = 0; }
+}
+function setRole(i, role) {
+  const p = S.cfg.pins;
+  freeEncoderPeer(i);
+  p[i].role = role; p[i].peer = 0;
+  if (role === ROLE.ENC_A) {
+    const j = p.findIndex((q, k) => k !== i && q.role === ROLE.UNUSED && !(flags(k) & 6));   // first free pin that is not the LED or BOOT
+    if (j < 0) { p[i].role = ROLE.UNUSED; say(t('pin.noFreePin'), 'err'); return; }
+    pairEncoder(i, j);
+  }
+  if (role === ROLE.ANALOG) { S.cfg.analog[i].target = S.cfg.analog[i].target || 1; S.cfg.analog[i].axis = 4; }
+  else S.cfg.analog[i].target = 0;
+  tidy();
+}
+function pairEncoder(a, b) {
+  const p = S.cfg.pins;
+  p[a].peer = b; p[b].role = ROLE.ENC_B; p[b].peer = a; p[b].pull = p[a].pull; p[b].invert = 0;
+  if (!p[a].detent) p[a].detent = 4;
+}
+// A pin that is no longer used must not keep a keymap entry or a layout cell.
+function tidy() {
+  const c = S.cfg;
+  for (let i = 0; i < NPINS; i++) {
+    const r = c.pins[i].role;
+    if (r !== ROLE.BUTTON && r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) c.keymap[l][i] = { type: l ? ACT.TRANSPARENT : ACT.NONE, param: 0 };
+    if (r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) for (const s of [NPINS + i, 2 * NPINS + i]) c.keymap[l][s] = { type: l ? ACT.TRANSPARENT : ACT.NONE, param: 0 };
+    if (r === ROLE.UNUSED || r === ROLE.ENC_B) c.layout.pos[i] = [0xFF, 0xFF];
+    if (r !== ROLE.ANALOG) c.analog[i].target = 0;
+  }
+}
+
+function viewPins() {
+  const c = S.cfg;
+  const roles = [[0, t('role.unused')], [1, t('role.button')], [2, t('role.encoder')], [4, t('role.analog')]];
+  const strip = h('div', { id: 'strip', 'data-t': 'strip' }, c.pins.map((q, i) => h('button', { 'data-pin': i, 'data-kind': 'chip', 'aria-label': pinTitle(i),
+    onclick: () => { S.openPin = i; render(); const e = document.querySelector(`.pin[data-gpio="${gpio(i)}"]`); if (e) e.scrollIntoView({ block: 'center' }); } }, gpio(i))));
+  const rows = c.pins.map((q, i) => {
+    const adc = adcOf(i), isB = q.role === ROLE.ENC_B, f = flags(i), open = S.openPin === i && !isB && q.role !== ROLE.UNUSED;
+    const tags = [adc >= 0 ? 'ADC' : null, f & 1 ? 'strap' : null, f & 2 ? 'LED' : null, f & 4 ? 'BOOT' : null].filter(Boolean).map((x) => h('span', { class: 'tag' }, x));
+    const roleCell = isB ? h('span', { class: 'mute small' }, t('pin.encoderB', { gpio: gpio(q.peer) }))
+      : sel(roles.filter(([r]) => r !== 4 || adc >= 0), q.role, (v) => { setRole(i, +v); S.openPin = +v ? i : null; render(); }, { 'data-t': 'role', 'aria-label': t('pin.role') });
+    const head = h('div', { class: 'head' }, h('span', { class: 'dot', 'data-pin': i, 'data-kind': 'dot' }), h('span', { class: 'name' }, pinTitle(i)), tags,
+      h('span', { class: 'tools' },
+        adc >= 0 ? [h('span', { class: 'meter', 'data-pin': i, 'data-kind': 'adc' }, h('i')), h('span', { class: 'raw small mute', 'data-pin': i, 'data-kind': 'raw' }, '')] : '',
+        roleCell,
+        isB || q.role === ROLE.UNUSED ? '' : h('button', { class: 'exp', 'data-t': 'expand', 'aria-expanded': String(open), 'aria-label': t('pin.details'), onclick: () => { S.openPin = open ? null : i; render(); } }, open ? '⌃' : '⌄')));
+    return h('div', { class: 'pin' + (open ? ' open' : ''), 'data-t': 'pin-row', 'data-gpio': gpio(i), 'data-pin': i, 'data-kind': 'row' }, head, open || (innerWidth >= 900 && !isB && q.role !== ROLE.UNUSED) ? pinBody(i) : '');
+  });
+  return [h('div', { class: 'card' }, h('p', { class: 'small mute', style: 'margin:0 0 .5rem' }, t('pins.intro')),
+    field(t('pins.probePull'), sel([[1, t('pull.up')], [2, t('pull.down')], [0, t('pull.none')]], $('pull').value, (v) => { $('pull').value = v; S.dev.monitor(true, +v).catch(() => {}); }, { 'data-t': 'probe-pull' })),
+    strip), ...rows];
+}
+function pinBody(i) {
+  const c = S.cfg, q = c.pins[i], b = [];
+  b.push(field(t('pin.name'), h('input', { type: 'text', maxlength: 8, value: q.name, 'data-t': 'pin-name', oninput: (e) => { q.name = e.target.value.replace(/[^\x20-\x7e]/g, ''); markDirty(); } })));
+  if (q.role === ROLE.BUTTON || q.role === ROLE.ENC_A) {
+    b.push(field(t('pin.pull'), sel([[0, t('pull.none')], [1, t('pull.up')], [2, t('pull.down')]], q.pull, (v) => { q.pull = +v; if (q.role === ROLE.ENC_A) c.pins[q.peer].pull = +v; markDirty(); }, { 'data-t': 'pin-pull' })));
+  }
+  if (q.role === ROLE.BUTTON) b.push(field(t('pin.debounce'), stepper(q.debounce, 0, 50, (v) => { q.debounce = v; markDirty(); }, 'debounce', 'ms')));
+  if (q.role === ROLE.BUTTON || q.role === ROLE.ENC_A || q.role === ROLE.ANALOG)
+    b.push(h('div', { class: 'row' }, chipCheck(q.role === ROLE.ENC_A ? t('pin.reverse') : q.role === ROLE.ANALOG ? t('pin.flip') : t('pin.activeHigh'), q.invert, (v) => { q.invert = v ? 1 : 0; markDirty(); }, 'pin-invert')));
+  if (q.role === ROLE.ENC_A) {
+    const cand = c.pins.map((x, k) => [k, 'GPIO' + gpio(k)]).filter(([k]) => k !== i && (c.pins[k].role === ROLE.UNUSED || k === q.peer));
+    b.push(field(t('pin.bPin'), sel(cand, q.peer, (v) => { const old = q.peer; c.pins[old].role = ROLE.UNUSED; c.pins[old].peer = 0; pairEncoder(i, +v); tidy(); render(); }, { 'data-t': 'enc-b' })));
+    b.push(field(t('pin.detent'), sel([[1, '1'], [2, '2'], [4, '4']], q.detent, (v) => { q.detent = +v; markDirty(); }, { 'data-t': 'enc-detent' })));
+  }
+  if (q.role === ROLE.ANALOG) b.push(analogBody(i));
+  return h('div', { class: 'body' }, b);
+}
+function analogBody(i) {
+  const a = S.cfg.analog[i], live = () => (S.live ? S.live.adc[adcOf(i)] : 0);
+  const calib = (key, label) => [h('span', { class: 'small' }, label), numInput(a[key], 0, 4095, (v) => { a[key] = v; markDirty(); }, 'cal-' + key),
+    h('button', { 'data-t': 'use-' + key, onclick: () => { a[key] = live(); render(); } }, t('analog.useLive'))];
+  return h('div', {},
+    field(t('analog.drives'), sel([[0, t('analog.nothing')], [1, t('analog.gpAxis')]], a.target, (v) => { a.target = +v; markDirty(); }, { 'data-t': 'analog-target' }),
+      sel(AXES.map((n, k) => [k, t('axis.' + n)]), a.axis, (v) => { a.axis = +v; markDirty(); }, { 'data-t': 'analog-axis' })),
+    h('div', { class: 'row small mute' }, t('analog.liveRaw'), h('b', { class: 'raw', 'data-pin': i, 'data-kind': 'raw' }, '')),
+    h('div', { class: 'calib' }, calib('min', t('analog.min')), calib('center', t('analog.center')), calib('max', t('analog.max')),
+      h('span', { class: 'small' }, t('analog.dead')), numInput(a.dead, 0, 1000, (v) => { a.dead = v; markDirty(); }, 'cal-dead'), h('span')),
+    h('p', { class: 'small mute' }, t('analog.help')));
+}
+
+// ----- layout -----
+function viewLayout() {
+  const L = S.cfg.layout, pins = S.cfg.pins;
+  const placeable = pins.map((q, i) => i).filter((i) => pins[i].role !== ROLE.UNUSED && pins[i].role !== ROLE.ENC_B);
+  const placed = (i) => L.pos[i][0] !== 0xFF;
+  const at = (c, r) => placeable.find((i) => L.pos[i][0] === c && L.pos[i][1] === r);
+  const resize = (cols, rows) => {
+    let moved = 0; L.cols = cols; L.rows = rows;
+    for (let i = 0; i < NPINS; i++) if (placed(i) && (L.pos[i][0] >= cols || L.pos[i][1] >= rows)) { L.pos[i] = [0xFF, 0xFF]; moved++; }
+    if (moved) say(t('layout.movedBack', { n: moved }), 'ok');
+    render();
+  };
+  const auto = () => {
+    const cols = L.cols || 3, rows = Math.max(L.rows, Math.ceil(placeable.length / cols));
+    L.cols = cols; L.rows = rows;
+    placeable.forEach((i) => { L.pos[i] = [0xFF, 0xFF]; });
+    placeable.forEach((i, k) => { L.pos[i] = [k % cols, Math.floor(k / cols)]; });
+    S.pick = null; render();
+  };
+  const cell = (c, r) => {
+    const here = at(c, r);
+    if (here !== undefined) return h('button', { class: 'cell used' + (S.pick === here ? ' sel' : ''), 'data-t': 'layout-cell', 'data-pin': here, 'data-kind': 'cell',
+      onclick: () => { if (S.pick !== null && S.pick !== here && placed(S.pick)) { const a = L.pos[S.pick], b = L.pos[here]; L.pos[S.pick] = b.slice(); L.pos[here] = a.slice(); S.pick = null; } else S.pick = S.pick === here ? null : here; render(); } },
+      h('small', {}, 'GPIO' + gpio(here)), h('b', {}, pins[here].name || ''));
+    return h('button', { class: 'cell empty' + (S.pick !== null ? ' target' : ''), 'data-t': 'layout-empty', 'aria-label': t('layout.emptyCell', { c: c + 1, r: r + 1 }),
+      onclick: () => { if (S.pick !== null) { L.pos[S.pick] = [c, r]; S.pick = null; render(); } } }, '');
+  };
+  const cells = [];
+  for (let r = 0; r < L.rows; r++) for (let c = 0; c < L.cols; c++) cells.push(cell(c, r));
+  const unplaced = placeable.filter((i) => !placed(i));
+  return [h('div', { class: 'card' },
+    h('p', { class: 'small mute', style: 'margin:0 0 .5rem' }, t('layout.intro')),
+    field(t('layout.columns'), stepper(L.cols, 0, 16, (v) => resize(v, L.rows), 'cols')),
+    field(t('layout.rows'), stepper(L.rows, 0, 24, (v) => resize(L.cols, v), 'rows')),
+    h('div', { class: 'row stack' }, h('button', { 'data-t': 'autofill', onclick: auto }, t('layout.autofill')),
+      h('button', { 'data-t': 'layout-clear', onclick: () => { L.cols = 0; L.rows = 0; for (let i = 0; i < NPINS; i++) L.pos[i] = [0xFF, 0xFF]; S.pick = null; render(); } }, t('layout.clear')))),
+  h('div', { class: 'card' },
+    !placeable.length ? h('p', { class: 'mute' }, t('layout.needRoles')) : '',
+    L.cols && L.rows && unplaced.length ? [h('p', { class: 'small', style: 'margin:0 0 .3rem' }, t('layout.notPlaced')), h('div', { class: 'chips tray', 'data-t': 'tray' }, unplaced.map((i) =>
+      h('button', { class: 'chipbtn' + (S.pick === i ? ' sel' : ''), 'data-t': 'tray-chip', onclick: () => { S.pick = S.pick === i ? null : i; render(); } }, pinTitle(i))))] : '',
+    L.cols && L.rows ? [h('p', { class: 'small mute', style: 'margin:0 0 .4rem' }, S.pick !== null ? t('layout.tapCell') : t('layout.tapPin')),
+      S.pick !== null && placed(S.pick) ? h('p', {}, h('button', { 'data-t': 'unplace', onclick: () => { L.pos[S.pick] = [0xFF, 0xFF]; S.pick = null; render(); } }, t('layout.unplace'))) : '',
+      h('div', { class: 'gridwrap', 'data-keep': 'layout' }, h('div', { class: 'grid', style: `grid-template-columns:repeat(${L.cols},minmax(52px,1fr))` }, cells))]
+      : h('p', { class: 'mute' }, t('layout.noGrid')))];
+}
+
+// ----- keys -----
+function sourceOf(sel) { return sel.dir === 'cw' ? NPINS + sel.pin : sel.dir === 'ccw' ? 2 * NPINS + sel.pin : sel.pin; }
+function viewKeys() {
+  const c = S.cfg, L = c.layout, layer = S.layer;
+  const act = (src) => c.keymap[layer][src];
+  const usable = c.pins.map((q, i) => i).filter((i) => c.pins[i].role === ROLE.BUTTON || c.pins[i].role === ROLE.ENC_A);
+  const cellFor = (pin) => {
+    const q = c.pins[pin], enc = q.role === ROLE.ENC_A, selected = S.sel && S.sel.pin === pin;
+    return h('button', { class: 'cell used' + (selected ? ' sel' : ''), 'data-t': 'key-cell', 'data-gpio': gpio(pin), 'data-pin': pin, 'data-kind': 'cell',
+      onclick: () => { S.sel = selected ? null : { pin, dir: enc ? 'cw' : null }; render(); const e = document.querySelector(`[data-t="key-cell"][data-pin="${pin}"]`); if (e && S.sel) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } },
+      h('small', {}, 'GPIO' + gpio(pin) + (q.name ? ' ' + q.name : '')),
+      enc ? [h('b', {}, '↻ ' + actionLabel(act(NPINS + pin))), h('b', {}, '↺ ' + actionLabel(act(2 * NPINS + pin)))] : h('b', {}, actionLabel(act(pin))));
+  };
+  let board;
+  const placedPins = usable.filter((i) => L.pos[i][0] !== 0xFF);
+  if (L.cols && L.rows && placedPins.length) {
+    const cells = [];
+    for (let r = 0; r < L.rows; r++) for (let col = 0; col < L.cols; col++) {
+      const pin = usable.find((i) => L.pos[i][0] === col && L.pos[i][1] === r);
+      cells.push(pin !== undefined ? cellFor(pin) : h('div', { class: 'cell' }));
+    }
+    const rest = usable.filter((i) => L.pos[i][0] === 0xFF);
+    board = [h('div', { class: 'gridwrap', 'data-keep': 'keys' }, h('div', { class: 'grid', style: `grid-template-columns:repeat(${L.cols},minmax(64px,1fr))` }, cells)),
+      rest.length ? [h('p', { class: 'small mute' }, t('keys.notOnLayout')), h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(110px,1fr))' }, rest.map(cellFor))] : ''];
+  } else board = usable.length ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(110px,1fr))' }, usable.map(cellFor)) : h('p', { class: 'mute' }, t('keys.needRoles'));
+  const out = [
+    seg(Array.from({ length: NLAYERS }, (_, l) => [l, t('keys.layer', { n: l })]), layer, (l) => { S.layer = l; render(); }, 'layer'),
+    h('div', { class: 'card', style: 'margin-top:.75rem' }, board, h('details', {}, h('summary', {}, t('keys.howLayers')), h('p', { class: 'small mute' }, t('keys.layerHelp')))),
+  ];
+  for (const b of out[0].querySelectorAll('button')) b.dataset.layerbtn = b.dataset.t.split('-')[1];
+  if (S.sel) out.push(editor());
+  return out;
+}
+function editor() {
+  const c = S.cfg, sel0 = S.sel, q = c.pins[sel0.pin], enc = q.role === ROLE.ENC_A, src = sourceOf(sel0);
+  const a = c.keymap[S.layer][src], set = (type, param) => { a.type = type; a.param = param & 0xFFFF; render(); };
+  const p = a.param, s8 = ((p & 0xFF) << 24) >> 24, body = [];
+  if (a.type === ACT.KEY) {
+    const mods = (p >> 8) & 0xFF, keyOpts = [[0, t('key.modsOnly')]];
+    const groups = {}; for (const [u, l] of KEYS) (groups[keyGroup(u)] = groups[keyGroup(u)] || []).push([u, l]);
+    for (const g of ['letters', 'digits', 'basic', 'function', 'nav', 'keypad', 'modifiers']) keyOpts.push({ group: t('keygroup.' + g), items: groups[g] || [] });
+    body.push(field(t('key.key'), sel(keyOpts, p & 0xFF, (v) => set(ACT.KEY, (mods << 8) | +v), { 'data-t': 'act-param' })));
+    body.push(h('div', { class: 'row' }, h('label', { class: 'lab' }, t('key.modsLeft')), h('div', { class: 'chips' }, MODS.map(([bit, name]) => chipCheck(name, mods & bit, (on) => set(ACT.KEY, ((on ? mods | bit : mods & ~bit) << 8) | (p & 0xFF)), 'mod-' + name)))));
+    body.push(h('div', { class: 'row' }, h('label', { class: 'lab' }, t('key.modsRight')), h('div', { class: 'chips' }, MODS.map(([bit, name]) => chipCheck(name, mods & (bit << 4), (on) => set(ACT.KEY, ((on ? mods | (bit << 4) : mods & ~(bit << 4)) << 8) | (p & 0xFF)), 'rmod-' + name)))));
+  } else if (a.type === ACT.MOUSE) {
+    body.push(h('div', { class: 'row' }, h('label', { class: 'lab' }, t('mouse.buttons')), h('div', { class: 'chips' }, MOUSE_BTNS.map(([id], i) => chipCheck(t('mbtn.' + id), (p >> i) & 1, (on) => set(ACT.MOUSE, ((p & ~(1 << i)) | (on ? 1 << i : 0)) || 1), 'mbtn-' + id)))));
+  } else if (a.type === ACT.WHEEL || a.type === ACT.HWHEEL) {
+    const vert = a.type === ACT.WHEEL, mag = Math.abs(s8) || 1, neg = s8 < 0;
+    body.push(field(t('wheel.direction'), seg(vert ? [[1, t('wheel.up')], [-1, t('wheel.down')]] : [[1, t('wheel.right')], [-1, t('wheel.left')]], neg ? -1 : 1, (d) => set(a.type, d * mag), 'wheel-dir')));
+    body.push(field(t('wheel.steps'), stepper(mag, 1, 10, (v) => { a.param = ((neg ? -v : v)) & 0xFFFF; markDirty(); }, 'wheel-steps')));
+  } else if (a.type === ACT.CONSUMER) {
+    const opts = CONSUMER.map(([u, id]) => [u, t('cons.' + id)]); if (!CONSUMER.some((x) => x[0] === p)) opts.push([p || 1, t('cons.custom', { hex: (p || 1).toString(16) })]);
+    body.push(field(t('cons.function'), sel(opts, p || 0xE9, (v) => set(ACT.CONSUMER, +v), { 'data-t': 'act-param' })));
+  } else if (a.type === ACT.GP_BTN) {
+    const xb = c.gamepadMode === 1, opts = Array.from({ length: xb ? 11 : 32 }, (_, i) => [i + 1, xb ? `${i + 1} · ${XBOX_BUTTONS[i]}` : String(i + 1)]);
+    body.push(field(t('gp.button'), sel(opts, p || 1, (v) => set(ACT.GP_BTN, +v), { 'data-t': 'act-param' })));
+  } else if (a.type === ACT.GP_HAT) {
+    body.push(h('div', { class: 'row' }, h('label', { class: 'lab' }, t('gp.directions')), h('div', { class: 'chips' }, HAT.map(([bit, n]) => chipCheck(n, p & bit, (on) => set(ACT.GP_HAT, ((p & ~bit) | (on ? bit : 0)) || 1), 'hat-' + bit)))));
+  } else if (a.type === ACT.GP_AXIS) {
+    const mag = Math.abs(s8) || 127;
+    body.push(field(t('gp.axis'), sel(AXES.map((n, k) => [k, t('axis.' + n)]), p >> 8, (v) => set(ACT.GP_AXIS, (+v << 8) | (p & 0xFF) || 127), { 'data-t': 'act-param' })));
+    body.push(field(t('gp.direction'), seg([[1, '+'], [-1, '−']], s8 < 0 ? -1 : 1, (d) => set(ACT.GP_AXIS, ((p >> 8) << 8) | ((d * mag) & 0xFF)), 'axis-dir')));
+    body.push(field(t('gp.deflection', { n: mag }), h('input', { type: 'range', min: 1, max: 127, value: mag, 'data-t': 'axis-range', oninput: (e) => { a.param = (((p >> 8) << 8) | (((s8 < 0 ? -1 : 1) * +e.target.value) & 0xFF)) & 0xFFFF; markDirty(); } })));
+  } else if (a.type >= ACT.LAYER_MO) {
+    body.push(field(t('layer.which'), sel(Array.from({ length: NLAYERS }, (_, l) => [l, t('keys.layer', { n: l })]), p, (v) => set(a.type, +v), { 'data-t': 'act-param' })));
+  }
+  const typeSel = sel(ACTION_TYPES.map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
+  return h('div', { class: 'sheet', 'data-t': 'editor' },
+    h('div', { class: 'sh' }, h('b', {}, t('keys.editing', { pin: pinTitle(sel0.pin), layer: S.layer })), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')),
+    enc ? seg([['cw', '↻ ' + t('keys.cw')], ['ccw', '↺ ' + t('keys.ccw')]], sel0.dir, (d) => { S.sel = { pin: sel0.pin, dir: d }; render(); }, 'dir') : '',
+    field(t('keys.action'), typeSel), body);
+}
+const defaults = { [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_MO]: 1, [ACT.LAYER_TG]: 1, [ACT.LAYER_TO]: 1 };
+
+// ----- device -----
+function viewDevice() {
+  const c = S.cfg;
+  return [firmwareCard(),
+    h('div', { class: 'card' }, h('h2', {}, t('dev.backup')), h('p', { class: 'small mute', style: 'margin:0' }, t('dev.backupHelp')),
+      h('div', { class: 'row stack' },
+        h('button', { 'data-t': 'backup-download', onclick: () => { const blob = new Blob([makeBackup(c, S.info.fw)], { type: 'application/json' }); h('a', { href: URL.createObjectURL(blob), download: `tapdeck-${c.name || 'board'}.json` }).click(); } }, t('dev.download')),
+        h('button', { 'data-t': 'backup-restore', onclick: () => $('restorefile').click() }, t('dev.restore')))),
+    h('div', { class: 'card' }, h('h2', {}, t('dev.name')),
+      h('div', { class: 'row' }, h('input', { type: 'text', maxlength: 16, value: c.name, 'data-t': 'dev-name', oninput: (e) => { c.name = e.target.value.replace(/[^\x20-\x7e]/g, ''); markDirty(); } })),
+      h('p', { class: 'small mute', style: 'margin:0' }, t('dev.nameHelp'))),
+    h('div', { class: 'card' }, h('h2', {}, t('dev.mode')),
+      sel([[0, t('mode.generic')], [1, t('mode.xinput')]], c.gamepadMode, (v) => { c.gamepadMode = +v; markDirty(); render(); }, { 'data-t': 'dev-mode', style: 'width:100%' }),
+      c.gamepadMode !== S.saved.gamepadMode ? h('p', { class: 'small bad' }, t('mode.warn')) : '',
+      c.gamepadMode === 1 ? h('p', { class: 'small mute' }, t('mode.xinputHelp')) : h('p', { class: 'small mute' }, t('mode.genericHelp'))),
+    h('div', { class: 'card' }, h('h2', {}, t('dev.board')), h('p', { class: 'small mute', style: 'margin:0' }, t('dev.boardInfo', { fw: S.info.fw, proto: S.info.proto, pins: S.info.pins.length })),
+      h('div', { class: 'row stack' },
+        h('button', { 'data-t': 'restart', onclick: async () => { S.restarting = true; const r = await run(t('msg.restarting'), () => S.dev.reboot()); if (r.ok) { onDisconnected(); say(t('msg.restarting'), 'ok', 0, connectAgain()); } else S.restarting = false; } }, t('dev.restart')),
+        h('button', { 'data-t': 'forget', onclick: () => { if (confirm(t('dev.forgetConfirm'))) run(t('msg.forgotten'), () => S.dev.forgetHosts()); } }, t('dev.forget')))),
+    h('div', { class: 'card danger-zone' }, h('h2', {}, t('dev.danger')),
+      h('div', { class: 'row stack' }, h('button', { class: 'danger', 'data-t': 'factory', onclick: async () => { if (!confirm(t('dev.factoryConfirm', { name: c.name }))) return; S.restarting = true; const r = await run(t('msg.factoryDone'), () => S.dev.factoryReset()); if (r.ok) { onDisconnected(); say(t('msg.factoryDone'), 'ok', 0, connectAgain()); } else S.restarting = false; } }, t('dev.factory'))))];
+}
+
+// ----- firmware update -----
+function firmwareCard() {
+  const U = S.update, card = h('div', { class: 'card', 'data-t': 'fwcard' }, h('h2', {}, t('fw.title')));
+  if (!S.info.otaMax) { card.append(h('p', { class: 'mute small' }, t('fw.unsupported'))); return card; }
+  card.append(h('p', { class: 'small mute', style: 'margin:0 0 .5rem' }, t('fw.help', { fw: S.info.fw })));
+  card.append(h('div', { class: 'row stack' }, h('button', { 'data-t': 'fw-choose', onclick: () => $('fwfile').click() }, t('fw.choose'))));
+  if (U) {
+    card.append(h('p', { 'data-t': 'fw-desc' }, t('fw.desc', { name: U.name, version: U.img.version, date: U.img.date.trim(), kb: (U.img.size / 1024).toFixed(0) })));
+    if (U.img.project !== 'tapdeck') card.append(h('p', { class: 'bad' }, t('fw.wrongProject', { project: U.img.project })));
+    card.append(h('div', { class: 'row stack' }, h('button', { class: 'primary', 'data-t': 'fw-go', disabled: U.img.project !== 'tapdeck' || S.dirty, onclick: startUpdate }, t('fw.update')),
+      S.dirty ? h('p', { class: 'small mute' }, t('fw.applyFirst')) : ''));
+  }
+  return card;
+}
+async function startUpdate() {
+  const U = S.update;
+  if (!confirm(t('fw.confirm', { from: S.info.fw, to: U.img.version }))) return;
+  U.busy = true; U.pct = 0; showCover(true);
+  let lock = null;
+  try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (e) { /* not essential */ }
+  try {
+    await S.dev.monitor(false).catch(() => {});
+    await S.dev.ota(U.bytes, { onProgress: (a, n) => { U.pct = Math.floor((a * 100) / n); paintCover(U.pct); } });
+    S.update = null; S.restarting = true; showCover(false); onDisconnected();
+    say(t('msg.fwSent'), 'ok', 0, connectAgain());
+  } catch (e) { U.busy = false; showCover(false); sayErr(e); try { await S.dev.monitor(true, +$('pull').value); } catch (x) { /* link gone */ } render(); }
+  finally { try { lock && await lock.release(); } catch (e) { /* ignore */ } }
+}
+function showCover(on) { $('cover').classList.toggle('show', on); if (on) paintCover(0); }
+function paintCover(pct) { $('coverpct').textContent = pct + '%'; $('coverbar').firstChild.style.transform = `scaleX(${pct / 100})`; }
+
+// ---------- start ----------
+function chooseLanguage(l) {
+  setLang(l); try { localStorage.setItem('tapdeck.lang', l); } catch (e) { /* private mode */ }
+  applyStatic(); $('lang').textContent = l === 'en' ? '中文' : 'EN'; $('lang2').textContent = $('lang').textContent;
+  updateStatus(); if (S.cfg && S.dev) render();
+}
+function start() {
+  S.demo = new URLSearchParams(location.search).has('demo');
+  let saved = null; try { saved = localStorage.getItem('tapdeck.lang'); } catch (e) { /* ignore */ }
+  setLang(detectLang(location.search, saved, navigator.languages || [navigator.language || 'en']));
+  applyStatic(); $('lang').textContent = getLang() === 'en' ? '中文' : 'EN'; $('lang2').textContent = $('lang').textContent;
+  for (const id of ['lang', 'lang2']) $(id).onclick = () => chooseLanguage(getLang() === 'en' ? 'zh-TW' : 'en');
+  for (const id of ['connect', 'connect2']) $(id).onclick = connect;
+  $('disconnect').onclick = disconnect;
+  $('demo').onclick = () => { S.demo = true; connect(); };
+  $('apply').onclick = applyConfig; $('revert').onclick = discard;
+  $('pull').onchange = () => S.dev && S.dev.monitor(true, +$('pull').value).catch(() => {});
+  $('fwfile').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const bytes = new Uint8Array(await f.arrayBuffer()); S.update = { bytes, name: f.name, img: parseImage(bytes), pct: 0, busy: false }; }
+    catch (x) { S.update = null; say(t('msg.badFile', { err: x.message }), 'err', 0); }
+    render();
+  };
+  $('restorefile').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { S.cfg = parseBackup(await f.text(), S.cfg.name); S.layer = 0; S.sel = null; say(t('msg.restored', { name: S.cfg.name }), 'ok', 6000); render(); }
+    catch (x) { say(t('msg.badFile', { err: x.message }), 'err', 0); }
+  };
+  if (!navigator.bluetooth) { $('nosupport').style.display = ''; $('connect').style.display = 'none'; $('connect2').style.display = 'none'; }
+  if (S.demo) { S.tab = location.hash.slice(1) || 'pins'; if (location.hash) connect(); }
+  const topbar = () => document.documentElement.style.setProperty('--topbar', $('top').offsetHeight + 'px');
+  new ResizeObserver(topbar).observe($('top')); topbar();
+  window.__tapdeck = S; window.__setLang = chooseLanguage;   // for tests and curious people
+}
+start();

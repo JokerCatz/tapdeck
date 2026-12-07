@@ -1,0 +1,8 @@
+# build output lives outside the repo (see tools/idf.sh): ~/.cache/tapdeck
+build*/
+sdkconfig
+sdkconfig.old
+managed_components/
+node_modules/
+__pycache__/
+.local/

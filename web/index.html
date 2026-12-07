@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>tapdeck</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="top">
+  <header>
+    <h1>tapdeck</h1>
+    <span id="status" class="chip grow" data-t="status"></span>
+    <button id="lang" data-t="lang" data-i18n-label="lang.switch"></button>
+    <button id="connect" class="primary" data-t="connect" data-i18n="btn.connect"></button>
+    <button id="disconnect" style="display:none" data-t="disconnect" data-i18n="btn.disconnect"></button>
+  </header>
+  <div id="msg" role="status" aria-live="polite"></div>
+</div>
+<main>
+  <div id="intro" class="card">
+    <p data-i18n-html="intro.what"></p>
+    <ol>
+      <li data-i18n="intro.step1"></li>
+      <li data-i18n-html="intro.step2"></li>
+      <li data-i18n="intro.step3"></li>
+    </ol>
+    <p class="small mute" data-i18n="intro.android"></p>
+    <p id="nosupport" class="small bad" style="display:none" data-i18n="intro.nosupport"></p>
+    <div class="row">
+      <button id="connect2" class="primary" data-i18n="btn.connect"></button>
+      <button id="demo" data-t="demo" data-i18n="btn.demo"></button>
+      <button id="lang2" data-i18n-label="lang.switch"></button>
+    </div>
+    <select id="pull" style="display:none"><option value="1">up</option><option value="2">down</option><option value="0">none</option></select>
+  </div>
+  <div id="app" style="display:none">
+    <nav id="tabs"></nav>
+    <div id="view"></div>
+  </div>
+</main>
+<div id="bar">
+  <span class="grow small"><b data-i18n="bar.unsaved"></b></span>
+  <button id="revert" data-t="discard" data-i18n="bar.discard"></button>
+  <button id="apply" class="primary" data-t="apply" data-i18n="bar.apply"></button>
+</div>
+<div id="cover">
+  <h2 data-i18n="cover.title"></h2>
+  <div class="big" id="coverpct">0%</div>
+  <div class="meter" id="coverbar"><i></i></div>
+  <p class="mute" data-i18n="cover.keep"></p>
+</div>
+<input type="file" id="fwfile" style="display:none" data-t="fw-file">
+<input type="file" id="restorefile" accept=".json,application/json" style="display:none" data-t="restore-file">
+<script type="module" src="app.js"></script>
+</body>
+</html>
