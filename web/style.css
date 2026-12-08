@@ -126,9 +126,11 @@ details summary { cursor:pointer; color:var(--mute); min-height:44px; display:fl
 }
 
 /* key matrix */
-.mxline { display:flex; align-items:center; gap:.35rem; padding:.2rem 0; flex-wrap:wrap; }
-.mxline input[type=text] { flex:1 1 5rem; min-width:4rem; }
-.mxline button { min-width:2.2rem; padding:.25rem .4rem; }
+.mxline { border:1px solid var(--line); border-radius:10px; padding:.5rem .6rem; margin:.4rem 0; display:flex; flex-direction:column; gap:.45rem; }
+.mxhead { display:flex; align-items:center; gap:.5rem; }
+.mxtools { display:flex; align-items:center; gap:.35rem; flex-wrap:nowrap; }
+.mxtools input[type=text] { flex:1 1 0; min-width:0; }
+.mxtools button { flex:none; min-width:2.6rem; }
 .mxline .dot.act, .mxh.act { background:var(--hot); border-color:var(--hot); color:#111; }
 .mxstate { display:flex; align-items:center; gap:.4rem; }
 .mxstate.bad { color:var(--bad, #c0392b); }

@@ -327,12 +327,13 @@ function matrixCard() {
     lines.forEach((i, k) => {
       const q = c.pins[i], lab = role === ROLE.MROW ? t('mx.rowN', { n: k + 1 }) : t('mx.colN', { n: k + 1 });
       card.append(h('div', { class: 'mxline', 'data-t': 'mx-line', 'data-pin': i, 'data-kind': 'mxline', 'data-role': role, 'data-k': k },
-        h('span', { class: 'dot', 'data-pin': i, 'data-kind': 'mxdot', 'data-role': role, 'data-k': k }), h('b', { class: 'num' }, lab), h('span', { class: 'tag' }, 'GPIO' + p2(gpio(i))),
-        flags(i) & PINF.STRAP ? h('span', { class: 'tag' }, 'strap') : '',
-        h('input', { type: 'text', maxlength: 8, value: q.name, 'data-t': 'mx-name', 'aria-label': t('pin.name'), placeholder: t('pin.name'), oninput: (e) => { q.name = e.target.value.replace(/[^\x20-\x7e]/g, ''); markDirty(); } }),
-        h('button', { 'data-t': 'mx-up', 'aria-label': t('mx.up'), disabled: k === 0, onclick: () => mxMove(role, k, -1) }, '↑'),
-        h('button', { 'data-t': 'mx-down', 'aria-label': t('mx.down'), disabled: k === lines.length - 1, onclick: () => mxMove(role, k, 1) }, '↓'),
-        h('button', { 'data-t': 'mx-remove', 'aria-label': t('mx.remove'), onclick: () => mxRemove(i) }, '✕')));
+        h('div', { class: 'mxhead' }, h('span', { class: 'dot', 'data-pin': i, 'data-kind': 'mxdot', 'data-role': role, 'data-k': k }), h('b', { class: 'num' }, lab), h('span', { class: 'tag' }, 'GPIO' + p2(gpio(i))),
+          flags(i) & PINF.STRAP ? h('span', { class: 'tag' }, 'strap') : ''),
+        h('div', { class: 'mxtools' },
+          h('input', { type: 'text', maxlength: 8, value: q.name, 'data-t': 'mx-name', 'aria-label': t('pin.name'), placeholder: t('pin.name'), oninput: (e) => { q.name = e.target.value.replace(/[^\x20-\x7e]/g, ''); markDirty(); } }),
+          h('button', { 'data-t': 'mx-up', 'aria-label': t('mx.up'), disabled: k === 0, onclick: () => mxMove(role, k, -1) }, '↑'),
+          h('button', { 'data-t': 'mx-down', 'aria-label': t('mx.down'), disabled: k === lines.length - 1, onclick: () => mxMove(role, k, 1) }, '↓'),
+          h('button', { 'data-t': 'mx-remove', 'aria-label': t('mx.remove'), onclick: () => mxRemove(i) }, '✕'))));
     });
     if (lines.length < MX_MAX) card.append(sel([['', addTxt], ...free.map((i) => [i, 'GPIO' + p2(gpio(i)) + (flags(i) & PINF.STRAP ? ' (strap)' : '')])], '', (v) => { if (v !== '') mxAdd(role, +v); }, { 'data-t': hook, style: 'width:100%' }));
     else card.append(h('p', { class: 'small mute' }, t('mx.max')));
