@@ -57,7 +57,7 @@ async function connect() {
     if (S.demo) { const { mockDevice } = await import('./mock.js'); S.dev = mockDevice(); }
     else S.dev = await connectBle(navigator.bluetooth, onDisconnected);
     S.info = await S.dev.info();
-    S.cfg = await S.dev.readConfig(); S.saved = clone(S.cfg); S.dirty = false; S.live = null; S.base = null; S.sel = null; S.openPin = null;
+    S.cfg = await S.dev.readConfig(); normalize(S.cfg); S.saved = clone(S.cfg); S.dirty = false; S.live = null; S.base = null; S.sel = null; S.openPin = null;
     markDirty();
     S.dev.onLive = onLive;
     await S.dev.monitor(true, +$('pull').value);
@@ -119,7 +119,6 @@ function paintLive() {
     else if (kind === 'adc' && a >= 0) e.firstChild.style.transform = `scaleX(${f.adc[a] / 4095})`;
     else if (kind === 'raw' && a >= 0) e.textContent = f.adc[a];
   }
-  for (const b of document.querySelectorAll('[data-layerbtn]')) b.classList.toggle('live', !!((f.layers >> +b.dataset.layerbtn) & 1));
 }
 
 // ---------- small widgets ----------
@@ -150,6 +149,20 @@ function render() {
 }
 
 // ----- pins -----
+// Layers: two sets (A = layers 0+1, B = layers 2+3). Each set has a normal plane and a plane that is on while the one Fn key is held.
+// Every plane stands alone: an empty key does nothing. The Fn key is stored as "momentary layer" on the normal planes; this page keeps it consistent.
+const NONE = () => ({ type: ACT.NONE, param: 0 });
+const findFn = (c) => c.pins.findIndex((q, i) => q.role === ROLE.BUTTON && c.keymap[0][i].type === ACT.LAYER_MO);
+function enforceFn(c, fn) {
+  for (let l = 0; l < NLAYERS; l++) for (let s = 0; s < c.keymap[l].length; s++) {
+    const a = c.keymap[l][s];
+    if (a.type === ACT.TRANSPARENT || a.type === ACT.LAYER_MO || a.type === ACT.LAYER_TG || (a.type === ACT.LAYER_TO && l & 1)) c.keymap[l][s] = NONE();
+    else if (a.type === ACT.LAYER_TO) a.param = a.param >= 2 ? 2 : 0;
+  }
+  if (fn >= 0) { c.keymap[0][fn] = { type: ACT.LAYER_MO, param: 1 }; c.keymap[2][fn] = { type: ACT.LAYER_MO, param: 3 }; }
+}
+const normalize = (c) => enforceFn(c, findFn(c));
+const layerName = (l) => t('keys.setN', { set: l < 2 ? 'A' : 'B' }) + (l & 1 ? ' + Fn' : '');
 function freeEncoderPeer(i) {
   const p = S.cfg.pins, q = p[i];
   if (q.role === ROLE.ENC_A || q.role === ROLE.ENC_B) { const o = q.peer; p[o].role = ROLE.UNUSED; p[o].peer = 0; }
@@ -182,8 +195,8 @@ function tidy() {
   const c = S.cfg;
   for (let i = 0; i < NPINS; i++) {
     const r = c.pins[i].role;
-    if (r !== ROLE.BUTTON && r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) c.keymap[l][i] = { type: l ? ACT.TRANSPARENT : ACT.NONE, param: 0 };
-    if (r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) for (const s of [NPINS + i, 2 * NPINS + i]) c.keymap[l][s] = { type: l ? ACT.TRANSPARENT : ACT.NONE, param: 0 };
+    if (r !== ROLE.BUTTON && r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) c.keymap[l][i] = NONE();
+    if (r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) for (const s of [NPINS + i, 2 * NPINS + i]) c.keymap[l][s] = NONE();
     if (r === ROLE.UNUSED || r === ROLE.ENC_B) c.layout.pos[i] = [0xFF, 0xFF];
     if (r !== ROLE.ANALOG) c.analog[i].target = 0;
   }
@@ -299,10 +312,11 @@ function viewKeys() {
   const usable = c.pins.map((q, i) => i).filter((i) => c.pins[i].role === ROLE.BUTTON || c.pins[i].role === ROLE.ENC_A);
   const cellFor = (pin) => {
     const q = c.pins[pin], enc = q.role === ROLE.ENC_A, selected = S.sel && S.sel.pin === pin;
+    const isFn = pin === findFn(c);
     return h('button', { class: 'cell used' + (selected ? ' sel' : ''), 'data-t': 'key-cell', 'data-gpio': gpio(pin), 'data-pin': pin, 'data-kind': 'cell',
       onclick: () => { S.sel = selected ? null : { pin, dir: enc ? 'cw' : null }; render(); const e = document.querySelector(`[data-t="key-cell"][data-pin="${pin}"]`); if (e && S.sel) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } },
       h('small', {}, 'GPIO' + p2(gpio(pin)) + (q.name ? ' ' + q.name : '')),
-      enc ? [h('b', {}, '↻ ' + actionLabel(act(NPINS + pin))), h('b', {}, '↺ ' + actionLabel(act(2 * NPINS + pin)))] : h('b', {}, actionLabel(act(pin))));
+      enc ? [h('b', {}, '↻ ' + actionLabel(act(NPINS + pin))), h('b', {}, '↺ ' + actionLabel(act(2 * NPINS + pin)))] : h('b', {}, isFn ? 'Fn' : actionLabel(act(pin))));
   };
   let board;
   const placedPins = usable.filter((i) => L.pos[i][0] !== 0xFF);
@@ -316,18 +330,33 @@ function viewKeys() {
     board = [h('div', { class: 'gridwrap', 'data-keep': 'keys' }, h('div', { class: 'grid', style: `grid-template-columns:repeat(${L.cols},minmax(64px,1fr))` }, cells)),
       rest.length ? [h('p', { class: 'small mute' }, t('keys.notOnLayout')), h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(110px,1fr))' }, rest.map(cellFor))] : ''];
   } else board = usable.length ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(110px,1fr))' }, usable.map(cellFor)) : h('p', { class: 'mute' }, t('keys.needRoles'));
+  const fn = findFn(c), btns = c.pins.map((q, i) => i).filter((i) => c.pins[i].role === ROLE.BUTTON);
+  if (S.layer & 1 && fn < 0) S.layer &= 2;
+  const setFn = (v) => { const old = findFn(c); if (old >= 0) for (const l of [0, 2]) c.keymap[l][old] = NONE(); if (v >= 0) for (const l of [0, 2]) c.keymap[l][v] = NONE(); enforceFn(c, v); S.sel = null; render(); };
+  const copyFrom = { v: S.layer ^ 1 }, others = [0, 1, 2, 3].filter((l) => l !== S.layer && (fn >= 0 || !(l & 1)));
+  copyFrom.v = others.includes(copyFrom.v) ? copyFrom.v : others[0];
   const out = [
-    seg(Array.from({ length: NLAYERS }, (_, l) => [l, t('keys.layer', { n: l })]), layer, (l) => { S.layer = l; render(); }, 'layer'),
-    h('div', { class: 'card', style: 'margin-top:.75rem' }, board, h('details', {}, h('summary', {}, t('keys.howLayers')), h('p', { class: 'small mute' }, t('keys.layerHelp')))),
+    h('div', { class: 'card' },
+      field(t('keys.fnKey'), sel([[-1, t('keys.fnNone')], ...btns.map((i) => [i, pinTitle(i)])], fn, (v) => setFn(+v), { 'data-t': 'fn-pin' })),
+      h('p', { class: 'small mute', style: 'margin:0' }, t('keys.fnHelp'))),
+    seg([[0, t('keys.setN', { set: 'A' })], [2, t('keys.setN', { set: 'B' })]], S.layer & 2, (v) => { S.layer = v | (S.layer & 1); render(); }, 'set'),
+    fn >= 0 ? h('div', { style: 'margin-top:.4rem' }, seg([[0, t('keys.planeNormal')], [1, t('keys.planeFn')]], S.layer & 1, (v) => { S.layer = (S.layer & 2) | v; render(); }, 'plane')) : '',
+    h('div', { class: 'card', style: 'margin-top:.75rem' }, board,
+      h('details', {}, h('summary', {}, t('keys.howLayers')), h('p', { class: 'small mute' }, t('keys.layerHelp')),
+        h('div', { class: 'row' }, h('label', { class: 'lab' }, t('keys.copyFrom')), sel(others.map((l) => [l, layerName(l)]), copyFrom.v, (v) => { copyFrom.v = +v; }, { 'data-t': 'copy-from' }),
+          h('button', { 'data-t': 'copy', onclick: () => { c.keymap[S.layer] = clone(c.keymap[copyFrom.v]); enforceFn(c, findFn(c)); S.sel = null; render(); say(t('keys.copied', { from: layerName(copyFrom.v), to: layerName(S.layer) }), 'ok', 2500); } }, t('keys.copy'))),
+        h('div', { class: 'row stack' }, h('button', { class: 'danger', 'data-t': 'clear-layer', onclick: () => { c.keymap[S.layer] = c.keymap[S.layer].map(NONE); enforceFn(c, findFn(c)); S.sel = null; render(); } }, t('keys.clear'))))),
   ];
-  for (const b of out[0].querySelectorAll('button')) b.dataset.layerbtn = b.dataset.t.split('-')[1];
   if (S.sel) out.push(editor());
   return out;
 }
 function editor() {
   const c = S.cfg, sel0 = S.sel, q = c.pins[sel0.pin], enc = q.role === ROLE.ENC_A, src = sourceOf(sel0);
-  const a = c.keymap[S.layer][src], set = (type, param) => { a.type = type; a.param = param & 0xFFFF; render(); };
+  const a = c.keymap[S.layer][src], set = (type, param) => {
+    if (type === ACT.LAYER_TO) { c.keymap[0][src] = { type, param: 2 }; c.keymap[2][src] = { type, param: 0 }; render(); return; }
+    a.type = type; a.param = param & 0xFFFF; render(); };
   const p = a.param, s8 = ((p & 0xFF) << 24) >> 24, body = [];
+  if (sel0.pin === findFn(c)) return h('div', { class: 'sheet', 'data-t': 'editor' }, h('div', { class: 'sh' }, h('b', {}, pinTitle(sel0.pin)), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')), h('p', {}, t('keys.isFn')));
   if (a.type === ACT.KEY) {
     const mods = (p >> 8) & 0xFF, keyOpts = [[0, t('key.modsOnly')]];
     const groups = {}; for (const [u, l] of KEYS) (groups[keyGroup(u)] = groups[keyGroup(u)] || []).push([u, l]);
@@ -354,16 +383,16 @@ function editor() {
     body.push(field(t('gp.axis'), sel(AXES.map((n, k) => [k, t('axis.' + n)]), p >> 8, (v) => set(ACT.GP_AXIS, (+v << 8) | (p & 0xFF) || 127), { 'data-t': 'act-param' })));
     body.push(field(t('gp.direction'), seg([[1, '+'], [-1, '−']], s8 < 0 ? -1 : 1, (d) => set(ACT.GP_AXIS, ((p >> 8) << 8) | ((d * mag) & 0xFF)), 'axis-dir')));
     body.push(field(t('gp.deflection', { n: mag }), h('input', { type: 'range', min: 1, max: 127, value: mag, 'data-t': 'axis-range', oninput: (e) => { a.param = (((p >> 8) << 8) | (((s8 < 0 ? -1 : 1) * +e.target.value) & 0xFF)) & 0xFFFF; markDirty(); } })));
-  } else if (a.type >= ACT.LAYER_MO) {
-    body.push(field(t('layer.which'), sel(Array.from({ length: NLAYERS }, (_, l) => [l, t('keys.layer', { n: l })]), p, (v) => set(a.type, +v), { 'data-t': 'act-param' })));
+  } else if (a.type === ACT.LAYER_TO) {
+    body.push(h('p', { class: 'small mute' }, t('keys.swapHelp')));
   }
-  const typeSel = sel(ACTION_TYPES.map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
+  const typeSel = sel(ACTION_TYPES.filter(([ty]) => ty !== ACT.LAYER_TO || !(S.layer & 1)).map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
   return h('div', { class: 'sheet', 'data-t': 'editor' },
-    h('div', { class: 'sh' }, h('b', {}, t('keys.editing', { pin: pinTitle(sel0.pin), layer: S.layer })), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')),
+    h('div', { class: 'sh' }, h('b', {}, t('keys.editing', { pin: pinTitle(sel0.pin), layer: layerName(S.layer) })), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')),
     enc ? seg([['cw', '↻ ' + t('keys.cw')], ['ccw', '↺ ' + t('keys.ccw')]], sel0.dir, (d) => { S.sel = { pin: sel0.pin, dir: d }; render(); }, 'dir') : '',
     field(t('keys.action'), typeSel), body);
 }
-const defaults = { [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_MO]: 1, [ACT.LAYER_TG]: 1, [ACT.LAYER_TO]: 1 };
+const defaults = { [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_TO]: 2 };
 
 // ----- device -----
 function viewDevice() {
@@ -444,7 +473,7 @@ function start() {
   };
   $('restorefile').onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    try { S.cfg = parseBackup(await f.text(), S.cfg.name); S.layer = 0; S.sel = null; say(t('msg.restored', { name: S.cfg.name }), 'ok', 6000); render(); }
+    try { S.cfg = parseBackup(await f.text(), S.cfg.name); normalize(S.cfg); S.layer = 0; S.sel = null; say(t('msg.restored', { name: S.cfg.name }), 'ok', 6000); render(); }
     catch (x) { say(t('msg.badFile', { err: x.message }), 'err', 0); }
   };
   if (!navigator.bluetooth) { $('nosupport').style.display = ''; $('connect').style.display = 'none'; $('connect2').style.display = 'none'; }

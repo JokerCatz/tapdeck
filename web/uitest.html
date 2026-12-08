@@ -71,8 +71,12 @@ async function main(width, lang) {
   setSel($t('act-type')[0], 2); await sleep(50);
   ok(!!$t('mod-Shift')[0] || !!d.querySelector('[data-t^="mod-"]'), `${tag} key action shows modifier chips`);
   setSel($t('act-type')[0], 6); await sleep(50); setSel($t('act-param')[0], 0xEA); await sleep(50);
-  $t('layer-1')[0].click(); await sleep(50);
-  ok(S.layer === 1 && S.cfg.keymap[1][0].type === 1, `${tag} layer 1 starts transparent`);
+  setSel($t('fn-pin')[0], 5); await sleep(50);
+  ok(S.cfg.keymap[0][5].type === 10 && S.cfg.keymap[2][5].type === 10 && S.cfg.keymap[2][5].param === 3, `${tag} choosing an Fn key writes it on both layers`);
+  $t('plane-1')[0].click(); await sleep(50);
+  ok(S.layer === 1 && S.cfg.keymap[1][0].type === 0 && S.cfg.keymap[1].every((a) => a.type !== 1), `${tag} the Fn plane starts empty, nothing is transparent`);
+  $t('set-2')[0].click(); await sleep(50); $t('copy')[0].click(); await sleep(50);
+  ok(S.layer === 3 && S.cfg.keymap[3][5].type === 0, `${tag} copy fills a layer from another (the Fn key stays empty in the Fn plane)`);
   hasRawKey() && ok(false, `${tag} keys shows a raw key`);
   $t('editor-close')[0] && $t('editor-close')[0].click(); await sleep(30);
 
