@@ -7,7 +7,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 ok(crc32(new TextEncoder().encode('123456789')) === 0xCBF43926, 'crc32 check value');
 const e = emptyConfig(); e.name = 'bench'; e.keymap[0][3] = { type: ACT.KEY, param: 0x0204 }; e.pins[9].role = 1;
 const enc = encodeConfig(e);
-ok(enc.length === CFG_SIZE, 'encoded size is 855');
+ok(enc.length === CFG_SIZE, 'encoded size is 972');
 ok(eq(decodeConfig(enc), e), 'encode -> decode round trip');
 const bad = enc.slice(); bad[100] ^= 1;
 ok((() => { try { decodeConfig(bad); } catch (x) { return /CRC/.test(x.message); } })(), 'a flipped bit is caught by the CRC');

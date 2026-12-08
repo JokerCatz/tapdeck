@@ -6,10 +6,10 @@ export const UUID = {
   cmd: '7e4f0002-9b2a-4c3d-8e1f-746170646563',
   evt: '7e4f0003-9b2a-4c3d-8e1f-746170646563',
 };
-export const NPINS = 13, NLAYERS = 4, NSRC = 39, CFG_SIZE = 855;
+export const NPINS = 13, NLAYERS = 4, NPLANES = 5, FN_PLANE = 4, NSRC = 39, CFG_SIZE = 972;   // planes 0..3 are the layers, plane 4 holds the Fn hotkeys
 export const PIN_GPIO = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21];
 export const ROLE = { UNUSED: 0, BUTTON: 1, ENC_A: 2, ENC_B: 3, ANALOG: 4 };
-export const ACT = { NONE: 0, TRANSPARENT: 1, KEY: 2, MOUSE: 3, WHEEL: 4, HWHEEL: 5, CONSUMER: 6, GP_BTN: 7, GP_HAT: 8, GP_AXIS: 9, LAYER_MO: 10, LAYER_TG: 11, LAYER_TO: 12 };
+export const ACT = { NONE: 0, RESERVED: 1, KEY: 2, MOUSE: 3, WHEEL: 4, HWHEEL: 5, CONSUMER: 6, GP_BTN: 7, GP_HAT: 8, GP_AXIS: 9, FN: 10, LAYER_GO: 11, LAYER_STEP: 12 };
 const OP = { INFO: 1, READ: 2, WBEGIN: 3, WCHUNK: 4, WCOMMIT: 5, MONITOR: 6, FACTORY: 7, REBOOT: 8, FORGET: 9, OBEGIN: 10, OCHUNK: 11, OEND: 12, OABORT: 13 };
 
 // ---------- config blob ----------
@@ -21,13 +21,13 @@ export function crc32(bytes) {
   return (c ^ 0xFFFFFFFF) >>> 0;
 }
 
-const OFF = { mode: 10, name: 14, pins: 34, keymap: 229, analog: 697, layout: 827 };
+const OFF = { mode: 10, name: 14, pins: 34, keymap: 229, analog: 814, layout: 944 };
 
 export function emptyConfig() {
   return {
     gamepadMode: 0, name: 'tapdeck',
     pins: Array.from({ length: NPINS }, () => ({ role: 0, pull: 0, invert: 0, debounce: 5, peer: 0, detent: 1, name: '' })),
-    keymap: Array.from({ length: NLAYERS }, (_, l) => Array.from({ length: NSRC }, () => ({ type: l ? ACT.TRANSPARENT : ACT.NONE, param: 0 }))),
+    keymap: Array.from({ length: NPLANES }, () => Array.from({ length: NSRC }, () => ({ type: ACT.NONE, param: 0 }))),
     analog: Array.from({ length: NPINS }, () => ({ target: 0, axis: 0, min: 0, max: 4095, center: 2048, dead: 0 })),
     layout: { cols: 0, rows: 0, pos: Array.from({ length: NPINS }, () => [0xFF, 0xFF]) },
   };
@@ -37,7 +37,7 @@ export function decodeConfig(b) {
   if (b.length !== CFG_SIZE) throw new Error(`config must be ${CFG_SIZE} bytes, got ${b.length}`);
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint16(0, true) !== 0x4B54) throw new Error('not a tapdeck config (bad magic)');
-  if (b[2] !== 1) throw new Error(`unsupported config version ${b[2]}`);
+  if (b[2] !== 2) throw new Error(`unsupported config version ${b[2]}`);
   if (v.getUint16(4, true) !== CFG_SIZE) throw new Error('bad size field');
   if (v.getUint32(6, true) !== crc32(b.subarray(10))) throw new Error('CRC mismatch (file damaged)');
   const c = emptyConfig();
@@ -49,7 +49,7 @@ export function decodeConfig(b) {
     for (let i = 0; i < 9 && b[o + 6 + i]; i++) nm += String.fromCharCode(b[o + 6 + i]);
     c.pins[p] = { role: b[o], pull: b[o + 1], invert: b[o + 2], debounce: b[o + 3], peer: b[o + 4], detent: b[o + 5], name: nm };
   }
-  for (let l = 0; l < NLAYERS; l++) for (let s = 0; s < NSRC; s++) {
+  for (let l = 0; l < NPLANES; l++) for (let s = 0; s < NSRC; s++) {
     const o = OFF.keymap + (l * NSRC + s) * 3;
     c.keymap[l][s] = { type: b[o], param: v.getUint16(o + 1, true) };
   }
@@ -64,7 +64,7 @@ export function decodeConfig(b) {
 
 export function encodeConfig(c) {
   const b = new Uint8Array(CFG_SIZE), v = new DataView(b.buffer);
-  v.setUint16(0, 0x4B54, true); b[2] = 1; v.setUint16(4, CFG_SIZE, true);
+  v.setUint16(0, 0x4B54, true); b[2] = 2; v.setUint16(4, CFG_SIZE, true);
   b[OFF.mode] = c.gamepadMode;
   for (let i = 0; i < Math.min(16, c.name.length); i++) b[OFF.name + i] = c.name.charCodeAt(i);
   for (let p = 0; p < NPINS; p++) {
@@ -72,7 +72,7 @@ export function encodeConfig(c) {
     b[o] = q.role; b[o + 1] = q.pull; b[o + 2] = q.invert; b[o + 3] = q.debounce; b[o + 4] = q.peer; b[o + 5] = q.detent;
     for (let i = 0; i < Math.min(8, q.name.length); i++) b[o + 6 + i] = q.name.charCodeAt(i);
   }
-  for (let l = 0; l < NLAYERS; l++) for (let s = 0; s < NSRC; s++) {
+  for (let l = 0; l < NPLANES; l++) for (let s = 0; s < NSRC; s++) {
     const o = OFF.keymap + (l * NSRC + s) * 3, a = c.keymap[l][s];
     b[o] = a.type; v.setUint16(o + 1, a.param & 0xFFFF, true);
   }

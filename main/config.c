@@ -18,8 +18,6 @@ void tdk_config_default(tdk_config_t *c)
 {
     memset(c, 0, sizeof *c);
     strcpy(c->device_name, "tapdeck");
-    for (int l = 1; l < TDK_NLAYERS; l++)
-        for (int s = 0; s < TDK_NSRC; s++) c->keymap[l][s].type = TDK_ACT_TRANSPARENT;
     for (int i = 0; i < TDK_NPINS; i++) c->layout.pos[i].col = c->layout.pos[i].row = TDK_UNPLACED;
     for (int i = 0; i < TDK_NPINS; i++) {
         c->analog[i].in_max = TDK_ANALOG_MAX;
@@ -53,7 +51,7 @@ static int check_action(tdk_action_t a, char *err, size_t n, int layer, int src)
     int8_t lo = (int8_t)(p & 0xFF);
     int ok = 1;
     switch (a.type) {
-    case TDK_ACT_NONE: case TDK_ACT_TRANSPARENT: break;
+    case TDK_ACT_NONE: break;
     case TDK_ACT_KEY: ok = ((p & 0xFF) <= 0xE7) && ((p & 0xFF) != 0 || (p >> 8) != 0); break;
     case TDK_ACT_MOUSE_BTN: ok = p >= 1 && p <= 0x1F; break;
     case TDK_ACT_WHEEL: case TDK_ACT_HWHEEL: ok = (int16_t)p != 0 && (int16_t)p >= -127 && (int16_t)p <= 127; break;
@@ -61,7 +59,9 @@ static int check_action(tdk_action_t a, char *err, size_t n, int layer, int src)
     case TDK_ACT_GP_BTN: ok = p >= 1 && p <= 32; break;
     case TDK_ACT_GP_HAT: ok = p >= 1 && p <= 0xF; break;
     case TDK_ACT_GP_AXIS: ok = (p >> 8) < TDK_NAXES && lo != 0 && lo != -128; break;
-    case TDK_ACT_LAYER_MO: case TDK_ACT_LAYER_TG: case TDK_ACT_LAYER_TO: ok = p < TDK_NLAYERS; break;
+    case TDK_ACT_FN: ok = p == 0 && layer < TDK_NLAYERS; break;
+    case TDK_ACT_LAYER_GO: ok = p < TDK_NLAYERS; break;
+    case TDK_ACT_LAYER_STEP: ok = p < 2; break;
     default: ok = 0; break;
     }
     if (!ok) return fail(err, n, "layer %d source %d: bad action", layer, src);
@@ -82,7 +82,7 @@ int tdk_config_check(const void *buf, size_t len, tdk_config_t *out, char *err, 
     if (n == 0 || n > TDK_DEVNAME_LEN) return fail(err, errlen, "device name length", 0, 0);
     if (c.gamepad_mode > 1) return fail(err, errlen, "bad gamepad mode", 0, 0);
     if (tdk_cfg_validate(c.pins, err, errlen) != 0) return -1;
-    for (int l = 0; l < TDK_NLAYERS; l++)
+    for (int l = 0; l < TDK_NPLANES; l++)
         for (int s = 0; s < TDK_NSRC; s++)
             if (check_action(c.keymap[l][s], err, errlen, l, s) != 0) return -1;
     for (int i = 0; i < TDK_NPINS; i++) {

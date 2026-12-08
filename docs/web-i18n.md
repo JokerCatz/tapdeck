@@ -10,11 +10,11 @@ Design came from a Fable-model review (see ROADMAP step 8). Key decisions:
 - Tests: `tools/webtest.sh` runs the codec/protocol tests, the dictionary test and a click-through at 1000 px/en, 390 px/en and 390 px/zh-TW (no sideways overflow, no raw keys).
 - Not verified: a real phone (Chrome chooser, bonding prompt, file pickers, keyboard over inputs, gesture-bar inset).
 
-## Layer model (page level, no firmware change)
+## Layer model
 
-The firmware still has 4 layers with transparent/MO/TG/TO actions. The page presents them as two independent layers, **A** (firmware layers 0+1) and **B** (2+3), each with a *normal* plane and a plane used *while the single Fn key is held*:
+Four independent layers A..D plus one plane of **Fn hotkeys** shared by all layers (config format v2, see config-format.md).
 
-- The Fn key is one button, stored as momentary-layer (MO) on layer 0 (→1) and layer 2 (→3). The page keeps this consistent; any other MO/TG action is cleared.
-- No transparency: an empty key is "nothing" and blocks lower layers. Transparent keys from older configs are read as "nothing" when the page connects.
-- "Swap A ↔ B" is TO on the layer-0 and layer-2 planes of the key (A→B and B→A). The same action is offered in the Fn planes (planes 1 and 3).
-- "Copy here" and "Empty this layer" start a layer from another or from scratch.
+- The Fn key is one button, stored as the Fn action on layers 0..3; the page keeps it consistent. Alone it does nothing (like Alt). While held, other keys run their Fn-hotkey action, whatever the layer.
+- No transparency: an empty key does nothing.
+- Layer actions: go to layer, previous/next layer (wrapping). Put them in the Fn hotkeys for Fn+key layer switching, or on normal keys.
+- "Copy here" and "Empty this layer" start a layer from another one or from scratch.

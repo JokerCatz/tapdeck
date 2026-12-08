@@ -7,17 +7,19 @@
 #include "input_core.h"
 
 #define TDK_NLAYERS 4
+#define TDK_NPLANES 5        // planes 0..3 are the layers, plane 4 holds the Fn hotkeys (used while the Fn key is held)
+#define TDK_PLANE_FN 4
 #define TDK_NSRC (3 * TDK_NPINS)              // sources: [0,13) pin button | [13,26) encoder CW (A pin) | [26,39) encoder CCW (A pin)
 #define TDK_SRC_BTN(pin) (pin)
 #define TDK_SRC_CW(pin) (TDK_NPINS + (pin))
 #define TDK_SRC_CCW(pin) (2 * TDK_NPINS + (pin))
 #define TDK_CFG_MAGIC 0x4B54                  // "TK"
-#define TDK_CFG_VERSION 1
+#define TDK_CFG_VERSION 2
 #define TDK_DEVNAME_LEN 16
 
 typedef enum {
-    TDK_ACT_NONE = 0,       // does nothing and blocks the fall-through to lower layers
-    TDK_ACT_TRANSPARENT,    // falls through to the next lower active layer
+    TDK_ACT_NONE = 0,       // does nothing (every layer stands alone: an empty key is empty)
+    TDK_ACT_RESERVED,       // 1: was "transparent"; not valid any more
     TDK_ACT_KEY,            // param = (modifier mask << 8) | HID keyboard usage (usage 0 = modifiers only)
     TDK_ACT_MOUSE_BTN,      // param = button mask (bit0 left, bit1 right, bit2 middle, bit3 back, bit4 forward)
     TDK_ACT_WHEEL,          // param = signed step, vertical, 1..127 (tap or held)
@@ -26,9 +28,9 @@ typedef enum {
     TDK_ACT_GP_BTN,         // param = gamepad button 1..32
     TDK_ACT_GP_HAT,         // param = direction mask (1 up, 2 right, 4 down, 8 left); opposite directions cancel
     TDK_ACT_GP_AXIS,        // param = (axis << 8) | signed 8-bit deflection; axes 0 LX 1 LY 2 RX 3 RY 4 LT 5 RT
-    TDK_ACT_LAYER_MO,       // momentary: layer param is active while held
-    TDK_ACT_LAYER_TG,       // toggle layer param
-    TDK_ACT_LAYER_TO,       // make layer param the only active one (besides layer 0)
+    TDK_ACT_FN,             // the Fn key: while held, other keys use the Fn plane (plane 4). Does nothing alone. Only valid on layers 0..3
+    TDK_ACT_LAYER_GO,       // go to layer param (0..3)
+    TDK_ACT_LAYER_STEP,     // param 0 = previous layer, 1 = next layer (wraps around)
     TDK_ACT_COUNT
 } tdk_act_type_t;
 
@@ -69,12 +71,12 @@ typedef struct __attribute__((packed)) {
     char device_name[TDK_DEVNAME_LEN + 1];
     uint8_t reserved2[3];
     tdk_pin_cfg_t pins[TDK_NPINS];
-    tdk_action_t keymap[TDK_NLAYERS][TDK_NSRC];
+    tdk_action_t keymap[TDK_NPLANES][TDK_NSRC];
     tdk_analog_cfg_t analog[TDK_NPINS];
     tdk_layout_t layout;
 } tdk_config_t;
 
-#define TDK_CFG_SIZE 855
+#define TDK_CFG_SIZE 972
 _Static_assert(sizeof(tdk_config_t) == TDK_CFG_SIZE, "config layout changed: bump TDK_CFG_VERSION and docs/config-format.md");
 
 void tdk_config_default(tdk_config_t *c);

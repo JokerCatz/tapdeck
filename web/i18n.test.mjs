@@ -17,7 +17,7 @@ const unknown = [...used].filter((k) => !k.endsWith('.') && !(k in en));
 ok(!unknown.length, 'every key the page uses exists' + (unknown.length ? ': ' + unknown.join(' ') : ''));
 const unused = Object.keys(en).filter((k) => !used.has(k) && !dyn.some((p) => k.startsWith(p)) && k !== 'app.title');
 ok(!unused.length, 'every English key is used' + (unused.length ? ': ' + unused.join(' ') : ''));
-const dynNeeded = [['act.', ['none','key','mouse','wheel','hwheel','consumer','gpbtn','gphat','gpaxis','swap']], ['axis.', ['lx','ly','rx','ry','lt','rt']]];
+const dynNeeded = [['act.', ['none','key','mouse','wheel','hwheel','consumer','gpbtn','gphat','gpaxis','go','step']], ['axis.', ['lx','ly','rx','ry','lt','rt']]];
 for (const [p, ids] of dynNeeded) ok(ids.every((i) => (p + i) in en), `dictionary covers ${p}*`);
 const banned = ['固件', '默认', '设置', '連接', '信息', '文件', '鼠标', '手柄', '模擬', '校準', '設備', '保存', '重啟'];
 const hit = Object.entries(zh).filter(([, v]) => banned.some((b) => v.includes(b)));

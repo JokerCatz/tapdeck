@@ -54,5 +54,5 @@ one pin; an analog-capable pin works as a plain button too). Live frame, sent ab
 
 `0x40, 0x00, levels u16, pressed u16, layers u8, adc[5] u16`
 
-`levels` bit i = raw level of pin index i (1 = high); `pressed` = debounced buttons by the current config; `layers` = active layer
+`levels` bit i = raw level of pin index i (1 = high); `pressed` = debounced buttons by the current config; `layers` = bit n set for the current layer (n = 0..3), bit 4 set while Fn is held
 bitmask; `adc[k]` = raw 12-bit value of ADC channel k (GPIO k). Monitoring stops when the session ends.

@@ -32,7 +32,7 @@ export const XBOX_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'View', 'Menu', 'Xb
 
 export const ACTION_TYPES = [   // [type, id (dictionary key act.<id>)]
   [ACT.NONE, 'none'], [ACT.KEY, 'key'], [ACT.MOUSE, 'mouse'], [ACT.WHEEL, 'wheel'], [ACT.HWHEEL, 'hwheel'],
-  [ACT.CONSUMER, 'consumer'], [ACT.GP_BTN, 'gpbtn'], [ACT.GP_HAT, 'gphat'], [ACT.GP_AXIS, 'gpaxis'], [ACT.LAYER_TO, 'swap'],
+  [ACT.CONSUMER, 'consumer'], [ACT.GP_BTN, 'gpbtn'], [ACT.GP_HAT, 'gphat'], [ACT.GP_AXIS, 'gpaxis'], [ACT.LAYER_GO, 'go'], [ACT.LAYER_STEP, 'step'],
 ];
 
 const s8 = (p) => ((p & 0xFF) << 24) >> 24;
@@ -41,7 +41,6 @@ export function actionLabel(a) {
   const p = a.param;
   switch (a.type) {
     case ACT.NONE: return '✕';
-    case ACT.TRANSPARENT: return '▽';
     case ACT.KEY: {
       const m = (p >> 8) & 0xFF, mods = MODS.map(([bit, , sym]) => (m & bit || m & (bit << 4) ? sym : '')).join('');
       return mods + ((p & 0xFF) ? keyName(p & 0xFF) : '');
@@ -53,9 +52,9 @@ export function actionLabel(a) {
     case ACT.GP_BTN: return 'GP' + p;
     case ACT.GP_HAT: return 'Hat' + HAT.map(([b, c]) => (p & b ? c : '')).join('');
     case ACT.GP_AXIS: return ['LX', 'LY', 'RX', 'RY', 'LT', 'RT'][p >> 8] + (s8(p) < 0 ? '−' : '+');
-    case ACT.LAYER_MO: return 'Fn';
-    case ACT.LAYER_TG: return 'TG' + p;
-    case ACT.LAYER_TO: return p >= 2 ? '→B' : '→A';
+    case ACT.FN: return 'Fn';
+    case ACT.LAYER_STEP: return p ? '▶L' : 'L◀';
+    case ACT.LAYER_GO: return '→' + 'ABCD'[p & 3];
     default: return '?';
   }
 }

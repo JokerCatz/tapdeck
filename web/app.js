@@ -1,7 +1,7 @@
 // tapdeck config page: UI. State lives in S; render() rebuilds the current tab, live frames only repaint classes (paintLive).
 // Rules that keep it phone-friendly: nothing asynchronous calls render() (live frames, timers, progress only patch nodes), text inputs only
 // mutate state and call markDirty(), strings come from t() (never glued together), data-t attributes are hooks for the scripted test.
-import { connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, NPINS, NLAYERS, PIN_GPIO } from './tapdeck.js';
+import { connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, NPINS, NLAYERS, NPLANES, FN_PLANE, PIN_GPIO } from './tapdeck.js';
 import { KEYS, keyGroup, MODS, CONSUMER, AXES, MOUSE_BTNS, HAT, XBOX_BUTTONS, ACTION_TYPES, actionLabel } from './keys.js';
 import { t, setLang, getLang, detectLang, applyStatic } from './i18n.js';
 
@@ -110,6 +110,7 @@ function onLive(f) {
 }
 function paintLive() {
   const f = S.live; if (!f) return;
+  for (const b of document.querySelectorAll('[data-layerbtn]')) { const l = +b.dataset.layerbtn; b.classList.toggle('live', l === FN_PLANE ? !!(f.layers & 16) : !!((f.layers >> l) & 1)); }
   for (const e of document.querySelectorAll('[data-pin]')) {
     const i = +e.dataset.pin, kind = e.dataset.kind, lv = (f.levels >> i) & 1, a = adcOf(i);
     if (kind === 'dot') e.className = 'dot ' + (S.hot[i] ? 'act' : lv ? 'hi' : '');
@@ -149,20 +150,19 @@ function render() {
 }
 
 // ----- pins -----
-// Layers: two sets (A = layers 0+1, B = layers 2+3). Each set has a normal plane and a plane that is on while the one Fn key is held.
-// Every plane stands alone: an empty key does nothing. The Fn key is stored as "momentary layer" on the normal planes; this page keeps it consistent.
+// Layers: four, each standing alone (an empty key does nothing), plus one shared plane of Fn hotkeys that is used while the single Fn key is held.
+// The Fn key is the same on every layer, so it is stored as the "Fn" action on layers 0..3; this page keeps that consistent.
 const NONE = () => ({ type: ACT.NONE, param: 0 });
-const findFn = (c) => c.pins.findIndex((q, i) => q.role === ROLE.BUTTON && c.keymap[0][i].type === ACT.LAYER_MO);
+const findFn = (c) => c.pins.findIndex((q, i) => q.role === ROLE.BUTTON && c.keymap[0][i].type === ACT.FN);
 function enforceFn(c, fn) {
-  for (let l = 0; l < NLAYERS; l++) for (let s = 0; s < c.keymap[l].length; s++) {
+  for (let l = 0; l < NPLANES; l++) for (let s = 0; s < c.keymap[l].length; s++) {
     const a = c.keymap[l][s];
-    if (a.type === ACT.TRANSPARENT || a.type === ACT.LAYER_MO || a.type === ACT.LAYER_TG) c.keymap[l][s] = NONE();
-    else if (a.type === ACT.LAYER_TO) a.param = a.param >= 2 ? 2 : 0;
+    if (a.type === ACT.RESERVED || a.type === ACT.FN) c.keymap[l][s] = NONE();
   }
-  if (fn >= 0) { c.keymap[0][fn] = { type: ACT.LAYER_MO, param: 1 }; c.keymap[2][fn] = { type: ACT.LAYER_MO, param: 3 }; }
+  if (fn >= 0) for (let l = 0; l < NLAYERS; l++) c.keymap[l][fn] = { type: ACT.FN, param: 0 };
 }
 const normalize = (c) => enforceFn(c, findFn(c));
-const layerName = (l) => t('keys.setN', { set: l < 2 ? 'A' : 'B' }) + (l & 1 ? ' + Fn' : '');
+const layerName = (l) => (l === FN_PLANE ? t('keys.fnPlane') : t('keys.layerN', { n: 'ABCD'[l] }));
 function freeEncoderPeer(i) {
   const p = S.cfg.pins, q = p[i];
   if (q.role === ROLE.ENC_A || q.role === ROLE.ENC_B) { const o = q.peer; p[o].role = ROLE.UNUSED; p[o].peer = 0; }
@@ -195,8 +195,8 @@ function tidy() {
   const c = S.cfg;
   for (let i = 0; i < NPINS; i++) {
     const r = c.pins[i].role;
-    if (r !== ROLE.BUTTON && r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) c.keymap[l][i] = NONE();
-    if (r !== ROLE.ENC_A) for (let l = 0; l < NLAYERS; l++) for (const s of [NPINS + i, 2 * NPINS + i]) c.keymap[l][s] = NONE();
+    if (r !== ROLE.BUTTON && r !== ROLE.ENC_A) for (let l = 0; l < NPLANES; l++) c.keymap[l][i] = NONE();
+    if (r !== ROLE.ENC_A) for (let l = 0; l < NPLANES; l++) for (const s of [NPINS + i, 2 * NPINS + i]) c.keymap[l][s] = NONE();
     if (r === ROLE.UNUSED || r === ROLE.ENC_B) c.layout.pos[i] = [0xFF, 0xFF];
     if (r !== ROLE.ANALOG) c.analog[i].target = 0;
   }
@@ -331,21 +331,23 @@ function viewKeys() {
       rest.length ? [h('p', { class: 'small mute' }, t('keys.notOnLayout')), h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(110px,1fr))' }, rest.map(cellFor))] : ''];
   } else board = usable.length ? h('div', { class: 'grid', style: 'grid-template-columns:repeat(auto-fill,minmax(110px,1fr))' }, usable.map(cellFor)) : h('p', { class: 'mute' }, t('keys.needRoles'));
   const fn = findFn(c), btns = c.pins.map((q, i) => i).filter((i) => c.pins[i].role === ROLE.BUTTON);
-  if (S.layer & 1 && fn < 0) S.layer &= 2;
-  const setFn = (v) => { const old = findFn(c); if (old >= 0) for (const l of [0, 2]) c.keymap[l][old] = NONE(); if (v >= 0) for (const l of [0, 2]) c.keymap[l][v] = NONE(); enforceFn(c, v); S.sel = null; render(); };
-  const copyFrom = { v: S.layer ^ 1 }, others = [0, 1, 2, 3].filter((l) => l !== S.layer && (fn >= 0 || !(l & 1)));
-  copyFrom.v = others.includes(copyFrom.v) ? copyFrom.v : others[0];
+  if (S.layer === FN_PLANE && fn < 0) S.layer = 0;
+  const setFn = (v) => { enforceFn(c, -1); if (v >= 0) enforceFn(c, v); S.sel = null; render(); };
+  const planes = [0, 1, 2, 3].concat(fn >= 0 ? [FN_PLANE] : []), others = planes.filter((l) => l !== S.layer);
+  let copyFrom = others[0];
+  const layerSeg = seg(planes.map((l) => [l, l === FN_PLANE ? 'Fn' : 'ABCD'[l]]), S.layer, (v) => { S.layer = v; S.sel = null; render(); }, 'layer');
+  layerSeg.querySelectorAll('button').forEach((b, i) => { b.dataset.layerbtn = planes[i]; });
   const out = [
     h('div', { class: 'card' },
       field(t('keys.fnKey'), sel([[-1, t('keys.fnNone')], ...btns.map((i) => [i, pinTitle(i)])], fn, (v) => setFn(+v), { 'data-t': 'fn-pin' })),
       h('p', { class: 'small mute', style: 'margin:0' }, t('keys.fnHelp'))),
-    seg([[0, t('keys.setN', { set: 'A' })], [2, t('keys.setN', { set: 'B' })]], S.layer & 2, (v) => { S.layer = v | (S.layer & 1); render(); }, 'set'),
-    fn >= 0 ? h('div', { style: 'margin-top:.4rem' }, seg([[0, t('keys.planeNormal')], [1, t('keys.planeFn')]], S.layer & 1, (v) => { S.layer = (S.layer & 2) | v; render(); }, 'plane')) : '',
+    layerSeg,
+    S.layer === FN_PLANE ? h('p', { class: 'small mute' }, t('keys.fnPlaneHelp')) : '',
     h('div', { class: 'card', style: 'margin-top:.75rem' }, board,
       h('details', {}, h('summary', {}, t('keys.howLayers')), h('p', { class: 'small mute' }, t('keys.layerHelp')),
-        h('div', { class: 'row' }, h('label', { class: 'lab' }, t('keys.copyFrom')), sel(others.map((l) => [l, layerName(l)]), copyFrom.v, (v) => { copyFrom.v = +v; }, { 'data-t': 'copy-from' }),
-          h('button', { 'data-t': 'copy', onclick: () => { c.keymap[S.layer] = clone(c.keymap[copyFrom.v]); enforceFn(c, findFn(c)); S.sel = null; render(); say(t('keys.copied', { from: layerName(copyFrom.v), to: layerName(S.layer) }), 'ok', 2500); } }, t('keys.copy'))),
-        h('div', { class: 'row stack' }, h('button', { class: 'danger', 'data-t': 'clear-layer', onclick: () => { c.keymap[S.layer] = c.keymap[S.layer].map(NONE); enforceFn(c, findFn(c)); S.sel = null; render(); } }, t('keys.clear'))))),
+        h('div', { class: 'row' }, h('label', { class: 'lab' }, t('keys.copyFrom')), sel(others.map((l) => [l, layerName(l)]), copyFrom, (v) => { copyFrom = +v; }, { 'data-t': 'copy-from' }),
+          h('button', { 'data-t': 'copy', onclick: () => { c.keymap[S.layer] = clone(c.keymap[copyFrom]); enforceFn(c, fn); S.sel = null; render(); say(t('keys.copied', { from: layerName(copyFrom), to: layerName(S.layer) }), 'ok', 2500); } }, t('keys.copy'))),
+        h('div', { class: 'row stack' }, h('button', { class: 'danger', 'data-t': 'clear-layer', onclick: () => { c.keymap[S.layer] = c.keymap[S.layer].map(NONE); enforceFn(c, fn); S.sel = null; render(); } }, t('keys.clear'))))),
   ];
   if (S.sel) out.push(editor());
   return out;
@@ -353,7 +355,6 @@ function viewKeys() {
 function editor() {
   const c = S.cfg, sel0 = S.sel, q = c.pins[sel0.pin], enc = q.role === ROLE.ENC_A, src = sourceOf(sel0);
   const a = c.keymap[S.layer][src], set = (type, param) => {
-    if (type === ACT.LAYER_TO) { const o = S.layer & 1; c.keymap[o][src] = { type, param: 2 }; c.keymap[2 + o][src] = { type, param: 0 }; render(); return; }   // A→B on layer A's plane, B→A on layer B's plane
     a.type = type; a.param = param & 0xFFFF; render(); };
   const p = a.param, s8 = ((p & 0xFF) << 24) >> 24, body = [];
   if (sel0.pin === findFn(c)) return h('div', { class: 'sheet', 'data-t': 'editor' }, h('div', { class: 'sh' }, h('b', {}, pinTitle(sel0.pin)), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')), h('p', {}, t('keys.isFn')));
@@ -383,8 +384,10 @@ function editor() {
     body.push(field(t('gp.axis'), sel(AXES.map((n, k) => [k, t('axis.' + n)]), p >> 8, (v) => set(ACT.GP_AXIS, (+v << 8) | (p & 0xFF) || 127), { 'data-t': 'act-param' })));
     body.push(field(t('gp.direction'), seg([[1, '+'], [-1, '−']], s8 < 0 ? -1 : 1, (d) => set(ACT.GP_AXIS, ((p >> 8) << 8) | ((d * mag) & 0xFF)), 'axis-dir')));
     body.push(field(t('gp.deflection', { n: mag }), h('input', { type: 'range', min: 1, max: 127, value: mag, 'data-t': 'axis-range', oninput: (e) => { a.param = (((p >> 8) << 8) | (((s8 < 0 ? -1 : 1) * +e.target.value) & 0xFF)) & 0xFFFF; markDirty(); } })));
-  } else if (a.type === ACT.LAYER_TO) {
-    body.push(h('p', { class: 'small mute' }, t('keys.swapHelp')));
+  } else if (a.type === ACT.LAYER_GO) {
+    body.push(field(t('layer.which'), sel([0, 1, 2, 3].map((l) => [l, layerName(l)]), p & 3, (v) => set(ACT.LAYER_GO, +v), { 'data-t': 'act-param' })));
+  } else if (a.type === ACT.LAYER_STEP) {
+    body.push(field(t('layer.which'), sel([[0, t('step.prev')], [1, t('step.next')]], p & 1, (v) => set(ACT.LAYER_STEP, +v), { 'data-t': 'act-param' })));
   }
   const typeSel = sel(ACTION_TYPES.map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
   return h('div', { class: 'sheet', 'data-t': 'editor' },
@@ -392,7 +395,7 @@ function editor() {
     enc ? seg([['cw', '↻ ' + t('keys.cw')], ['ccw', '↺ ' + t('keys.ccw')]], sel0.dir, (d) => { S.sel = { pin: sel0.pin, dir: d }; render(); }, 'dir') : '',
     field(t('keys.action'), typeSel), body);
 }
-const defaults = { [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_TO]: 2 };
+const defaults = { [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_GO]: 1, [ACT.LAYER_STEP]: 1 };
 
 // ----- device -----
 function viewDevice() {

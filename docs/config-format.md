@@ -15,7 +15,7 @@ page. Source of truth: `main/config.h` (a `_Static_assert` pins the size). Any l
 | 14 | 17 | `device_name`: printable ASCII, NUL terminated, 1..16 chars |
 | 31 | 3 | reserved |
 | 34 | 13 x 15 | pins, in pin-table order (index 0..12 = GPIO 0,1,2,3,4,5,6,7,8,9,10,20,21) |
-| 229 | 4 x 39 x 3 | keymap, layer-major: `keymap[layer][source]` |
+| 229 | 5 x 39 x 3 | keymap, plane-major: `keymap[plane][source]`; planes 0..3 are layers A..D, plane 4 holds the Fn hotkeys |
 | 697 | 13 x 10 | analog bindings, one per pin index |
 | 827 | 28 | layout: `cols` u8, `rows` u8, then 13 x (`col` u8, `row` u8) per pin index; 0xFF/0xFF = not placed |
 
@@ -30,7 +30,7 @@ detent u8 (encoder A: transitions per detent 1, 2 or 4), name char[9] (8 chars +
 | type | meaning | param |
 |-----:|---------|-------|
 | 0 | none (blocks fall-through) | 0 |
-| 1 | transparent (fall to a lower active layer) | 0 |
+| 1 | reserved (was transparent); rejected | - |
 | 2 | keyboard key | `(modifier mask << 8) | usage`; usage <= 0xE7; modifier mask: 1 ctrl, 2 shift, 4 alt, 8 gui, +0x10 for the right-hand ones |
 | 3 | mouse button | mask 1..0x1F (left, right, middle, back, forward) |
 | 4 / 5 | wheel / horizontal wheel | signed step -127..127, not 0 |
@@ -38,10 +38,11 @@ detent u8 (encoder A: transitions per detent 1, 2 or 4), name char[9] (8 chars +
 | 7 | gamepad button | 1..32 |
 | 8 | gamepad hat | direction mask 1 up, 2 right, 4 down, 8 left |
 | 9 | gamepad axis | `(axis << 8) | signed 8-bit deflection`; axis 0 LX, 1 LY, 2 RX, 3 RY, 4 LT, 5 RT |
-| 10 / 11 / 12 | layer momentary / toggle / to | layer 0..3 |
+| 10 | Fn key: while held, other keys use plane 4. Alone it does nothing. Valid on layers 0..3 only | 0 |
+| 11 | go to layer | 0..3 |
+| 12 | previous / next layer (wraps) | 0 previous, 1 next |
 
-Layer rules: layer 0 is always active; the highest active layer with a non-transparent action wins; release uses the action
-resolved at press time. Encoder sources are taps (press immediately followed by release).
+Layer rules: there is one current layer (starts at 0, changed by actions 11 and 12). Layers stand alone: an empty (none) key does nothing. While an Fn key is held (it is pressed on the current layer), every other key resolves in plane 4 instead; an empty hotkey does nothing. Release uses the action resolved at press time. Encoder sources are taps (press immediately followed by release); Fn on an encoder does nothing. Config **version 2** (size 972); version 1 files are not accepted.
 
 **Analog (10 bytes):** target u8 (0 none, 1 gamepad axis), axis u8 (0..5), in_min u16, in_max u16, in_center u16, deadzone u16 (counts,
 max 1000). Bipolar axes map min..center..max to -32768..0..32767; triggers map min..max to 0..32767.

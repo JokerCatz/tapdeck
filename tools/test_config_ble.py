@@ -36,7 +36,7 @@ async def main(addr, serial):
         check([p[0] for p in inf["pins"]] == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21], "pin table gpio numbers")
         check([p[1] for p in inf["pins"]] == [0, 1, 2, 3, 4, -1, -1, -1, -1, -1, -1, -1, -1], "ADC channels on GPIO0-4 only")
         cfg = await t.read_config()
-        check(len(cfg) == CFG_SIZE and struct.unpack_from("<HBBH", cfg) == (0x4B54, 1, 0, CFG_SIZE), "config header")
+        check(len(cfg) == CFG_SIZE and struct.unpack_from("<HBBH", cfg) == (0x4B54, 2, 0, CFG_SIZE), "config header")
         check(struct.unpack_from("<I", cfg, OFF_CRC)[0] == zlib.crc32(bytes(cfg[10:])) & 0xFFFFFFFF, "stored CRC matches")
         orig = bytes(cfg)
 

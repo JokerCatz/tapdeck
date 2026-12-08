@@ -11,14 +11,14 @@ static tdk_config_t c, out;
 static void t_default_and_roundtrip(void)
 {
     tdk_config_default(&c);
-    assert(sizeof c == 855 && c.size == 855 && c.magic == TDK_CFG_MAGIC);
+    assert(sizeof c == 972 && c.size == 972 && c.magic == TDK_CFG_MAGIC);
     assert(tdk_config_check(&c, sizeof c, &out, err, sizeof err) == 0);
     assert(memcmp(&c, &out, sizeof c) == 0);
     // layer 0 BOOT -> 'a'; upper layers transparent; everything else unused
     int boot = 9;
     assert(tdk_pin_info[boot].flags & TDK_PINF_BOOT);
     assert(out.keymap[0][TDK_SRC_BTN(boot)].type == TDK_ACT_KEY && out.keymap[0][TDK_SRC_BTN(boot)].param == 0x04);
-    assert(out.keymap[2][5].type == TDK_ACT_TRANSPARENT && out.keymap[0][5].type == TDK_ACT_NONE);
+    assert(out.keymap[2][5].type == TDK_ACT_NONE && out.keymap[4][5].type == TDK_ACT_NONE);
     // known CRC32 check value
     assert(tdk_crc32("123456789", 9) == 0xCBF43926u);
 }
@@ -29,11 +29,19 @@ static void t_rejects(void)
     tdk_config_t b = c; b.device_name[0] = 'X';
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "crc"));      // content changed, crc stale
     b = c; b.magic = 0; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "magic"));
-    b = c; b.version = 2; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "version"));
+    b = c; b.version = 3; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "version"));
     // corrupted but re-signed content must still fail validation
     b = c; b.keymap[0][0] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 0xF0 }; tdk_config_finalize(&b);
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "bad action"));
-    b = c; b.keymap[1][3] = (tdk_action_t){ .type = TDK_ACT_LAYER_MO, .param = 4 }; tdk_config_finalize(&b);
+    b = c; b.keymap[1][3] = (tdk_action_t){ .type = TDK_ACT_LAYER_GO, .param = 4 }; tdk_config_finalize(&b);
+    assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1);
+    b = c; b.keymap[1][3] = (tdk_action_t){ .type = TDK_ACT_RESERVED }; tdk_config_finalize(&b);       // transparent is gone
+    assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1);
+    b = c; b.keymap[TDK_PLANE_FN][3] = (tdk_action_t){ .type = TDK_ACT_FN }; tdk_config_finalize(&b);   // no Fn inside the Fn plane
+    assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1);
+    b = c; b.keymap[TDK_PLANE_FN][3] = (tdk_action_t){ .type = TDK_ACT_LAYER_STEP, .param = 1 }; tdk_config_finalize(&b);
+    assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == 0);
+    b = c; b.keymap[0][3] = (tdk_action_t){ .type = TDK_ACT_LAYER_STEP, .param = 2 }; tdk_config_finalize(&b);
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1);
     b = c; b.keymap[1][3] = (tdk_action_t){ .type = TDK_ACT_COUNT }; tdk_config_finalize(&b);
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1);
@@ -90,28 +98,31 @@ static void t_mapper(void)
     mk(); set(0, TDK_SRC_BTN(3), TDK_ACT_KEY, 0x0405); start();   // ctrl? mods=0x04(alt) usage 5
     ev(TDK_EV_BTN_DOWN, 3); EXPECT("+2:405 "); ev(TDK_EV_BTN_UP, 3); EXPECT("-2:405 ");
     ev(TDK_EV_BTN_DOWN, 4); ev(TDK_EV_BTN_UP, 4); EXPECT("");   // unbound
-    // MO layer with fall-through and override; release uses the action resolved at press time
-    mk(); set(0, TDK_SRC_BTN(3), TDK_ACT_KEY, 0x04); set(0, TDK_SRC_BTN(4), TDK_ACT_KEY, 0x05); set(0, TDK_SRC_BTN(5), TDK_ACT_LAYER_MO, 1);
-    set(1, TDK_SRC_BTN(3), TDK_ACT_KEY, 0x14); set(1, TDK_SRC_BTN(6), TDK_ACT_NONE, 0); set(0, TDK_SRC_BTN(6), TDK_ACT_KEY, 0x06); start();
-    ev(TDK_EV_BTN_DOWN, 3); ev(TDK_EV_BTN_DOWN, 5); assert(tdk_map_active_layers(&m) == 3);
-    ev(TDK_EV_BTN_DOWN, 4); ev(TDK_EV_BTN_DOWN, 6);                        // 4 falls through, 6 is blocked by NONE
-    EXPECT("+2:4 +2:5 ");
+    // Fn plane: while the Fn key is held, other keys use plane 4; release uses the action resolved at press time
+    mk(); set(0, TDK_SRC_BTN(3), TDK_ACT_KEY, 0x04); set(0, TDK_SRC_BTN(4), TDK_ACT_KEY, 0x05); set(0, TDK_SRC_BTN(5), TDK_ACT_FN, 0);
+    set(4, TDK_SRC_BTN(3), TDK_ACT_KEY, 0x14); start();
+    ev(TDK_EV_BTN_DOWN, 3); ev(TDK_EV_BTN_DOWN, 5); assert(tdk_map_active_layers(&m) == 0x11);
+    ev(TDK_EV_BTN_DOWN, 4);                                               // empty in the Fn plane: nothing, no fall-through
+    EXPECT("+2:4 ");
     ev(TDK_EV_BTN_UP, 5); assert(tdk_map_active_layers(&m) == 1);
-    ev(TDK_EV_BTN_UP, 3); ev(TDK_EV_BTN_UP, 4); EXPECT("-2:4 -2:5 ");        // key 3 was pressed on layer 0 and released as such
-    ev(TDK_EV_BTN_DOWN, 5); ev(TDK_EV_BTN_DOWN, 3); EXPECT("+2:14 ");        // now it resolves to layer 1
-    ev(TDK_EV_BTN_UP, 5); ev(TDK_EV_BTN_UP, 3); EXPECT("-2:14 ");           // layer dropped first, still releases the layer-1 action
-    // two keys hold the same layer: it stays on until both are up
-    mk(); set(0, 1, TDK_ACT_LAYER_MO, 2); set(0, 2, TDK_ACT_LAYER_MO, 2); start();
-    ev(TDK_EV_BTN_DOWN, 1); ev(TDK_EV_BTN_DOWN, 2); ev(TDK_EV_BTN_UP, 1); assert(tdk_map_active_layers(&m) & 4); ev(TDK_EV_BTN_UP, 2); assert(tdk_map_active_layers(&m) == 1);
-    // TG and TO; the higher layer wins, TO resets toggles
-    mk(); set(0, 1, TDK_ACT_LAYER_TG, 2); set(0, 2, TDK_ACT_LAYER_TO, 1); set(0, 3, TDK_ACT_KEY, 0x04); set(2, 3, TDK_ACT_KEY, 0x24); set(1, 3, TDK_ACT_KEY, 0x14);
-    set(2, 1, TDK_ACT_TRANSPARENT, 0); start();
-    ev(TDK_EV_BTN_DOWN, 1); ev(TDK_EV_BTN_UP, 1); assert(tdk_map_active_layers(&m) == 5);
+    ev(TDK_EV_BTN_UP, 3); ev(TDK_EV_BTN_UP, 4); EXPECT("-2:4 ");              // key 3 was pressed as the plain key and released as such
+    ev(TDK_EV_BTN_DOWN, 5); ev(TDK_EV_BTN_DOWN, 3); EXPECT("+2:14 ");         // now the Fn hotkey
+    ev(TDK_EV_BTN_UP, 5); ev(TDK_EV_BTN_UP, 3); EXPECT("-2:14 ");            // Fn let go first, still releases the Fn action
+    ev(TDK_EV_BTN_DOWN, 5); ev(TDK_EV_BTN_UP, 5); EXPECT("");                // Fn alone does nothing
+    // only one Fn at a time: a second Fn key pressed while Fn is held is just an (empty) Fn-plane key
+    mk(); set(0, 1, TDK_ACT_FN, 0); set(0, 2, TDK_ACT_FN, 0); start();
+    ev(TDK_EV_BTN_DOWN, 1); ev(TDK_EV_BTN_DOWN, 2); ev(TDK_EV_BTN_UP, 1); assert(tdk_map_active_layers(&m) == 1); ev(TDK_EV_BTN_UP, 2); assert(tdk_map_active_layers(&m) == 1);
+    // layers stand alone; GO and STEP (wrapping) change the layer; Fn plane can switch layers
+    mk(); set(0, 1, TDK_ACT_LAYER_GO, 2); set(0, 3, TDK_ACT_KEY, 0x04); set(2, 3, TDK_ACT_KEY, 0x24); set(1, 3, TDK_ACT_KEY, 0x14);
+    set(0, 2, TDK_ACT_FN, 0); set(4, 1, TDK_ACT_LAYER_STEP, 1); set(4, 2, TDK_ACT_LAYER_STEP, 0); set(2, 2, TDK_ACT_FN, 0); set(3, 2, TDK_ACT_FN, 0); start();
+    ev(TDK_EV_BTN_DOWN, 1); ev(TDK_EV_BTN_UP, 1); assert(tdk_map_active_layers(&m) == 4);
     ev(TDK_EV_BTN_DOWN, 3); ev(TDK_EV_BTN_UP, 3); EXPECT("+2:24 -2:24 ");
-    ev(TDK_EV_BTN_DOWN, 2); ev(TDK_EV_BTN_UP, 2); assert(tdk_map_active_layers(&m) == 3);
-    ev(TDK_EV_BTN_DOWN, 3); ev(TDK_EV_BTN_UP, 3); EXPECT("+2:14 -2:14 ");
-    // an encoder is a tap: press then release; a momentary layer on a tap does nothing
-    mk(); set(0, TDK_SRC_CW(5), TDK_ACT_WHEEL, 1); set(0, TDK_SRC_CCW(5), TDK_ACT_WHEEL, (uint16_t)-1); set(0, TDK_SRC_CW(6), TDK_ACT_LAYER_MO, 1); start();
+    ev(TDK_EV_BTN_DOWN, 4); ev(TDK_EV_BTN_UP, 4); EXPECT("");               // layer 2 has nothing on pin 4's key: empty means empty
+    ev(TDK_EV_BTN_DOWN, 2); ev(TDK_EV_BTN_DOWN, 1); ev(TDK_EV_BTN_UP, 1); ev(TDK_EV_BTN_UP, 2); assert(tdk_map_active_layers(&m) == 8);   // Fn + next: layer 3
+    ev(TDK_EV_BTN_DOWN, 2); ev(TDK_EV_BTN_DOWN, 1); ev(TDK_EV_BTN_UP, 1); ev(TDK_EV_BTN_UP, 2); assert(tdk_map_active_layers(&m) == 1);   // wraps to 0
+    ev(TDK_EV_BTN_DOWN, 2); ev(TDK_EV_BTN_DOWN, 2); ev(TDK_EV_BTN_UP, 2); assert(tdk_map_active_layers(&m) == 1);   // a duplicate Fn down does not leak a count
+    // an encoder is a tap: press then release; an Fn on a tap does nothing
+    mk(); set(0, TDK_SRC_CW(5), TDK_ACT_WHEEL, 1); set(0, TDK_SRC_CCW(5), TDK_ACT_WHEEL, (uint16_t)-1); set(0, TDK_SRC_CW(6), TDK_ACT_FN, 0); start();
     ev(TDK_EV_ENC_CW, 5); ev(TDK_EV_ENC_CCW, 5); EXPECT("+4:1 -4:1 +4:ffff -4:ffff ");
     ev(TDK_EV_ENC_CW, 6); assert(tdk_map_active_layers(&m) == 1);
     // release_all lets go of everything held
