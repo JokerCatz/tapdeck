@@ -24,7 +24,8 @@ const S = { dev: null, info: null, cfg: null, saved: null, dirty: false, tab: 'p
   live: null, base: null, hot: {}, hotTimer: {}, demo: false, restarting: false, modeSwitch: false, keep: {} };
 const flags = (i) => (S.info ? S.info.pins[i].flags : 0), adcOf = (i) => (S.info ? S.info.pins[i].adc : i < 5 ? i : -1);
 const gpio = (i) => PIN_GPIO[i];
-const pinTitle = (i) => (S.cfg.pins[i].name ? t('pin.titleNamed', { gpio: gpio(i), name: S.cfg.pins[i].name }) : t('pin.title', { gpio: gpio(i) }));
+const p2 = (n) => String(n).padStart(2, '0');   // GPIO numbers are always shown with two digits, in a monospace face
+const pinTitle = (i) => (S.cfg.pins[i].name ? t('pin.titleNamed', { gpio: p2(gpio(i)), name: S.cfg.pins[i].name }) : t('pin.title', { gpio: p2(gpio(i)) }));
 
 // ---------- messages, status ----------
 function say(text, kind = 'ok', ms = 4000, action) {
@@ -162,10 +163,15 @@ function setRole(i, role) {
     if (j < 0) { p[i].role = ROLE.UNUSED; say(t('pin.noFreePin'), 'err'); return; }
     pairEncoder(i, j);
   }
+  if (role === ROLE.BUTTON) setWiring(p[i], +$('pull').value === 2 ? 'vcc' : 'gnd');
   if (role === ROLE.ANALOG) { S.cfg.analog[i].target = S.cfg.analog[i].target || 1; S.cfg.analog[i].axis = 4; }
   else S.cfg.analog[i].target = 0;
   tidy();
 }
+// Button wiring in one choice: the pull and the pressed level always go together.
+const WIRINGS = { gnd: [1, 0], vcc: [2, 1], extlow: [0, 0], exthigh: [0, 1] };
+function setWiring(q, w) { [q.pull, q.invert] = WIRINGS[w]; }
+const wiringOf = (q) => Object.keys(WIRINGS).find((k) => WIRINGS[k][0] === q.pull && WIRINGS[k][1] === q.invert) || 'custom';
 function pairEncoder(a, b) {
   const p = S.cfg.pins;
   p[a].peer = b; p[b].role = ROLE.ENC_B; p[b].peer = a; p[b].pull = p[a].pull; p[b].invert = 0;
@@ -187,34 +193,39 @@ function viewPins() {
   const c = S.cfg;
   const roles = [[0, t('role.unused')], [1, t('role.button')], [2, t('role.encoder')], [4, t('role.analog')]];
   const strip = h('div', { id: 'strip', 'data-t': 'strip' }, c.pins.map((q, i) => h('button', { 'data-pin': i, 'data-kind': 'chip', 'aria-label': pinTitle(i),
-    onclick: () => { S.openPin = i; render(); const e = document.querySelector(`.pin[data-gpio="${gpio(i)}"]`); if (e) e.scrollIntoView({ block: 'center' }); } }, gpio(i))));
+    onclick: () => { const e = document.querySelector(`.pin[data-gpio="${gpio(i)}"]`); if (e) e.scrollIntoView({ block: 'center' }); } }, p2(gpio(i)))));
   const rows = c.pins.map((q, i) => {
-    const adc = adcOf(i), isB = q.role === ROLE.ENC_B, f = flags(i), open = S.openPin === i && !isB && q.role !== ROLE.UNUSED;
+    const adc = adcOf(i), isB = q.role === ROLE.ENC_B, f = flags(i), used = !isB && q.role !== ROLE.UNUSED;
     const tags = [adc >= 0 ? 'ADC' : null, f & 1 ? 'strap' : null, f & 2 ? 'LED' : null, f & 4 ? 'BOOT' : null].filter(Boolean).map((x) => h('span', { class: 'tag' }, x));
-    const roleCell = isB ? h('span', { class: 'mute small' }, t('pin.encoderB', { gpio: gpio(q.peer) }))
-      : sel(roles.filter(([r]) => r !== 4 || adc >= 0), q.role, (v) => { setRole(i, +v); S.openPin = +v ? i : null; render(); }, { 'data-t': 'role', 'aria-label': t('pin.role') });
-    const head = h('div', { class: 'head' }, h('span', { class: 'dot', 'data-pin': i, 'data-kind': 'dot' }), h('span', { class: 'name' }, pinTitle(i)), tags,
-      h('span', { class: 'tools' },
-        adc >= 0 ? [h('span', { class: 'meter', 'data-pin': i, 'data-kind': 'adc' }, h('i')), h('span', { class: 'raw small mute', 'data-pin': i, 'data-kind': 'raw' }, '')] : '',
-        roleCell,
-        isB || q.role === ROLE.UNUSED ? '' : h('button', { class: 'exp', 'data-t': 'expand', 'aria-expanded': String(open), 'aria-label': t('pin.details'), onclick: () => { S.openPin = open ? null : i; render(); } }, open ? '⌃' : '⌄')));
-    return h('div', { class: 'pin' + (open ? ' open' : ''), 'data-t': 'pin-row', 'data-gpio': gpio(i), 'data-pin': i, 'data-kind': 'row' }, head, open || (innerWidth >= 900 && !isB && q.role !== ROLE.UNUSED) ? pinBody(i) : '');
+    const roleCell = isB ? h('span', { class: 'mute grow' }, t('pin.encoderB', { gpio: p2(gpio(q.peer)) }))
+      : sel(roles.filter(([r]) => r !== 4 || adc >= 0), q.role, (v) => { setRole(i, +v); render(); }, { 'data-t': 'role', 'aria-label': t('pin.role'), class: 'grow' });
+    return h('div', { class: 'pin', 'data-t': 'pin-row', 'data-gpio': gpio(i), 'data-pin': i, 'data-kind': 'row' },
+      h('div', { class: 'head' }, h('span', { class: 'dot', 'data-pin': i, 'data-kind': 'dot' }), h('b', { class: 'num' }, p2(gpio(i))), q.name ? h('span', { class: 'name' }, q.name) : '', tags,
+        adc >= 0 ? h('span', { class: 'tools' }, h('span', { class: 'meter', 'data-pin': i, 'data-kind': 'adc' }, h('i')), h('span', { class: 'raw small mute', 'data-pin': i, 'data-kind': 'raw' }, '')) : ''),
+      h('div', { class: 'head2' }, roleCell),
+      used ? pinBody(i) : '');
   });
   return [h('div', { class: 'card' }, h('p', { class: 'small mute', style: 'margin:0 0 .5rem' }, t('pins.intro')),
-    field(t('pins.probePull'), sel([[1, t('pull.up')], [2, t('pull.down')], [0, t('pull.none')]], $('pull').value, (v) => { $('pull').value = v; S.dev.monitor(true, +v).catch(() => {}); }, { 'data-t': 'probe-pull' })),
-    strip), ...rows];
+    field(t('pins.probePull'), sel([[1, t('pull.up')], [2, t('pull.down')]], $('pull').value, (v) => { $('pull').value = v; S.dev.monitor(true, +v).catch(() => {}); }, { 'data-t': 'probe-pull' })),
+    h('p', { class: 'small mute', style: 'margin:0' }, t('pins.probeHelp')),
+    h('h2', { style: 'margin:.75rem 0 .25rem' }, t('pins.gpio')), strip), ...rows];
 }
 function pinBody(i) {
   const c = S.cfg, q = c.pins[i], b = [];
   b.push(field(t('pin.name'), h('input', { type: 'text', maxlength: 8, value: q.name, 'data-t': 'pin-name', oninput: (e) => { q.name = e.target.value.replace(/[^\x20-\x7e]/g, ''); markDirty(); } })));
-  if (q.role === ROLE.BUTTON || q.role === ROLE.ENC_A) {
-    b.push(field(t('pin.pull'), sel([[0, t('pull.none')], [1, t('pull.up')], [2, t('pull.down')]], q.pull, (v) => { q.pull = +v; if (q.role === ROLE.ENC_A) c.pins[q.peer].pull = +v; markDirty(); }, { 'data-t': 'pin-pull' })));
+  if (q.role === ROLE.BUTTON) {
+    const w = wiringOf(q), opts = [['gnd', t('wiring.gnd')], ['vcc', t('wiring.vcc')], ['extlow', t('wiring.extlow')], ['exthigh', t('wiring.exthigh')]];
+    if (w === 'custom') opts.push(['custom', t('wiring.custom')]);
+    b.push(field(t('pin.wiring'), sel(opts, w, (v) => { if (v !== 'custom') { setWiring(q, v); markDirty(); } }, { 'data-t': 'pin-wiring' })));
+    b.push(field(t('pin.debounce'), stepper(q.debounce, 0, 50, (v) => { q.debounce = v; markDirty(); }, 'debounce', 'ms')));
   }
-  if (q.role === ROLE.BUTTON) b.push(field(t('pin.debounce'), stepper(q.debounce, 0, 50, (v) => { q.debounce = v; markDirty(); }, 'debounce', 'ms')));
-  if (q.role === ROLE.BUTTON || q.role === ROLE.ENC_A || q.role === ROLE.ANALOG)
-    b.push(h('div', { class: 'row' }, chipCheck(q.role === ROLE.ENC_A ? t('pin.reverse') : q.role === ROLE.ANALOG ? t('pin.flip') : t('pin.activeHigh'), q.invert, (v) => { q.invert = v ? 1 : 0; markDirty(); }, 'pin-invert')));
   if (q.role === ROLE.ENC_A) {
-    const cand = c.pins.map((x, k) => [k, 'GPIO' + gpio(k)]).filter(([k]) => k !== i && (c.pins[k].role === ROLE.UNUSED || k === q.peer));
+    b.push(field(t('pin.pull'), sel([[1, t('pull.up')], [2, t('pull.down')], [0, t('pull.none')]], q.pull, (v) => { q.pull = +v; c.pins[q.peer].pull = +v; markDirty(); }, { 'data-t': 'pin-pull' })));
+    b.push(h('div', { class: 'row' }, chipCheck(t('pin.reverse'), q.invert, (v) => { q.invert = v ? 1 : 0; markDirty(); }, 'pin-invert')));
+  }
+  if (q.role === ROLE.ANALOG) b.push(h('div', { class: 'row' }, chipCheck(t('pin.flip'), q.invert, (v) => { q.invert = v ? 1 : 0; markDirty(); }, 'pin-invert')));
+  if (q.role === ROLE.ENC_A) {
+    const cand = c.pins.map((x, k) => [k, 'GPIO' + p2(gpio(k))]).filter(([k]) => k !== i && (c.pins[k].role === ROLE.UNUSED || k === q.peer));
     b.push(field(t('pin.bPin'), sel(cand, q.peer, (v) => { const old = q.peer; c.pins[old].role = ROLE.UNUSED; c.pins[old].peer = 0; pairEncoder(i, +v); tidy(); render(); }, { 'data-t': 'enc-b' })));
     b.push(field(t('pin.detent'), sel([[1, '1'], [2, '2'], [4, '4']], q.detent, (v) => { q.detent = +v; markDirty(); }, { 'data-t': 'enc-detent' })));
   }
@@ -257,7 +268,7 @@ function viewLayout() {
     const here = at(c, r);
     if (here !== undefined) return h('button', { class: 'cell used' + (S.pick === here ? ' sel' : ''), 'data-t': 'layout-cell', 'data-pin': here, 'data-kind': 'cell',
       onclick: () => { if (S.pick !== null && S.pick !== here && placed(S.pick)) { const a = L.pos[S.pick], b = L.pos[here]; L.pos[S.pick] = b.slice(); L.pos[here] = a.slice(); S.pick = null; } else S.pick = S.pick === here ? null : here; render(); } },
-      h('small', {}, 'GPIO' + gpio(here)), h('b', {}, pins[here].name || ''));
+      h('small', {}, 'GPIO' + p2(gpio(here))), h('b', {}, pins[here].name || ''));
     return h('button', { class: 'cell empty' + (S.pick !== null ? ' target' : ''), 'data-t': 'layout-empty', 'aria-label': t('layout.emptyCell', { c: c + 1, r: r + 1 }),
       onclick: () => { if (S.pick !== null) { L.pos[S.pick] = [c, r]; S.pick = null; render(); } } }, '');
   };
@@ -290,7 +301,7 @@ function viewKeys() {
     const q = c.pins[pin], enc = q.role === ROLE.ENC_A, selected = S.sel && S.sel.pin === pin;
     return h('button', { class: 'cell used' + (selected ? ' sel' : ''), 'data-t': 'key-cell', 'data-gpio': gpio(pin), 'data-pin': pin, 'data-kind': 'cell',
       onclick: () => { S.sel = selected ? null : { pin, dir: enc ? 'cw' : null }; render(); const e = document.querySelector(`[data-t="key-cell"][data-pin="${pin}"]`); if (e && S.sel) e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } },
-      h('small', {}, 'GPIO' + gpio(pin) + (q.name ? ' ' + q.name : '')),
+      h('small', {}, 'GPIO' + p2(gpio(pin)) + (q.name ? ' ' + q.name : '')),
       enc ? [h('b', {}, '↻ ' + actionLabel(act(NPINS + pin))), h('b', {}, '↺ ' + actionLabel(act(2 * NPINS + pin)))] : h('b', {}, actionLabel(act(pin))));
   };
   let board;

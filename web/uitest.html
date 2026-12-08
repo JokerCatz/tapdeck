@@ -39,9 +39,9 @@ async function main(width, lang) {
   setSel($t('role', row(6))[0], 0); await sleep(50);
   ok(S.cfg.pins.every((p) => p.role !== 3), `${tag} unassigning an encoder frees its B pin`);
   setSel($t('role', row(6))[0], 2); await sleep(50);
-  ok(!!row(6).querySelector('[data-t="enc-b"]'), `${tag} choosing a role opens the row's settings`);
-  $t('expand', row(6))[0].click(); await sleep(50);
-  ok(width >= 900 || !row(6).querySelector('[data-t="enc-b"]'), `${tag} tapping the chevron closes the row`);
+  ok(!!row(6).querySelector('[data-t="enc-b"]'), `${tag} a used pin shows its settings under it`);
+  ok($t('pin-row').filter((r) => !r.querySelector('.body')).every((r) => r.getBoundingClientRect().height === $t('pin-row').find((x) => !x.querySelector('.body') && !x.querySelector('.meter')).getBoundingClientRect().height || r.querySelector('.meter')), `${tag} unused pin rows have equal height`);
+  ok(!!row(5).querySelector('[data-t="pin-wiring"]'), `${tag} a button gets one Wiring choice`);
   noOverflow(tag + ' pins expanded');
   // analog pin: calibration lives in the row
   setSel($t('role', row(0))[0], 4); await sleep(50);
