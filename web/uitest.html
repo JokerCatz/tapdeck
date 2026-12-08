@@ -138,8 +138,8 @@ async function main(width, lang) {
 }
 
 async function updateFlow() {
-  [w, d] = await open(390, 'lang=en&fw=0.1'); S = w.__tapdeck; const tag = '[old board]';
-  ok(S.tab === 'device' && !!$t('fw-download')[0] && /0\.1/.test($t('fw-board')[0].textContent), `${tag} connecting jumps to the update card and shows the board version`);
+  [w, d] = await open(390, 'lang=en&fw=0.0.1'); S = w.__tapdeck; const tag = '[old board]';
+  ok(S.tab === 'device' && !!$t('fw-download')[0] && /0\.0\.1/.test($t('fw-board')[0].textContent), `${tag} connecting jumps to the update card and shows the board version`);
   ok(/Update/.test(d.querySelector('[data-t="tab-device"]').textContent) === false && /•/.test(d.querySelector('[data-t="tab-device"]').textContent), `${tag} the Device tab is marked`);
   ok($t('fw-newest')[0].textContent === (await (await fetch('firmware/latest.json')).json()).version, `${tag} the newest version comes from firmware/latest.json`);
   w.confirm = () => true; $t('fw-download')[0].click(); await sleep(6000);

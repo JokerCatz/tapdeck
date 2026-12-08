@@ -1,6 +1,6 @@
 # Releasing
 
-Firmware versions are plain dotted numbers. The first public release is `1`; pass the version to the script: `tools/release.sh 2 --publish`. Without an argument it falls back to dates (`YYYY.MM.DD.N`).
+Firmware versions are semantic-style numbers, starting at `0.1.0`. Pass the version to the script: `tools/release.sh 0.1.1 --publish`. Releases are meant to be rare; without an argument the script falls back to dates (`YYYY.MM.DD.N`), which is only for local test builds.
 
 `tools/release.sh` does the whole preparation:
 

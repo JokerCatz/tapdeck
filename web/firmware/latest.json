@@ -1,21 +1,21 @@
 {
- "version": "1",
+ "version": "0.1.0",
  "date": "2026-12-08",
  "images": {
   "esp32c3": {
    "file": "tapdeck-esp32c3.bin",
-   "size": 486144,
-   "sha256": "f3ba0686c36adfcd3e695237f37d3a72cbf80383c0a469cf4526e1bd7e9c4d58"
+   "size": 486176,
+   "sha256": "79298c678f86e5e653df68966a72a2cb913c36db424131f704705101893b1e8b"
   },
   "esp32s3": {
    "file": "tapdeck-esp32s3.bin",
-   "size": 477200,
-   "sha256": "c89c7c016ca8f725eb990137f30840e706e4b92eb0b0de8d6335bf4d903671b5"
+   "size": 477216,
+   "sha256": "2f7f169faa861a0ca7346e84bf3ff5e5e12068603a2949c7df8e3c007158b5e2"
   },
   "esp32": {
    "file": "tapdeck-esp32.bin",
-   "size": 483920,
-   "sha256": "ae98be34a1c3156a389aa971f62f6d589280eab43b153dbfa60f6c311d1086e0"
+   "size": 483936,
+   "sha256": "fa2a921e838b7b3234c1aae8a4c0e8aa6860e2068f64d1c9110bf0c91f82fbfb"
   }
  }
 }
