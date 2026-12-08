@@ -152,6 +152,7 @@ async function updateFlow() {
 async function matrixFlow() {
   [w, d] = await open(390, 'lang=en'); S = w.__tapdeck; const tag = '[matrix]'; await tab('hw');
   ok(!!$t('mx-card')[0] && !$t('mx-mode-0')[0], `${tag} the matrix card is off until asked`);
+  ok(/README\.md|#readme/.test($t('readme-hw')[0].href) || /github\.com\/JokerCatz\/tapdeck/.test($t('readme-hw')[0].href), `${tag} the Hardware tab links to the guide`);
   $t('mx-use-1')[0].click(); await sleep(50);
   ok(!!$t('mx-mode-0')[0] && $t('mx-mode-0')[0].classList.contains('sel') && !!$t('mx-add-row')[0], `${tag} using a matrix shows the diode choice (column to row first) and the row picker`);
   const addRow = (g) => { const s = $t('mx-add-row')[0]; setSel(s, S.cfg.pins.findIndex((q, i) => PIN_GPIO[i] === g)); };

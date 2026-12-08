@@ -209,4 +209,5 @@ export default {
   'layout.mxPlace': '把矩陣整塊放上去',
   'guide.next': '下一步：{tab}',
   'hw.untested': '{chip} 的支援已能編譯，但從未在實體開發板上跑過。腳位資料來自資料手冊，使用前請逐一確認。',
+  'help.readme': '第一次使用？請看說明：tapdeck 是什麼、能做什麼、怎麼接線與設定',
 };

@@ -209,4 +209,5 @@ export default {
   'layout.mxPlace': 'Place matrix as a block',
   'guide.next': 'Next: {tab}',
   'hw.untested': '{chip} support is built but has never been run on a real board. Pin choices come from the datasheet: check every pin before relying on it.',
+  'help.readme': 'New here? Read the guide: what tapdeck is, what it can do, how to wire and set it up',
 };

@@ -353,7 +353,8 @@ function matrixCard() {
   }
   return card;
 }
-function viewHardware() { return [hardwareCard(), matrixCard()]; }
+const readmeUrl = () => 'https://github.com/JokerCatz/tapdeck' + ({ 'zh-TW': '/blob/main/README.zh-TW.md', 'zh-CN': '/blob/main/README.zh-CN.md' }[getLang()] || '#readme');   // the guide, in the page's language
+function viewHardware() { return [h('p', { class: 'small', style: 'margin:0 0 .5rem' }, h('a', { href: readmeUrl(), target: '_blank', rel: 'noopener', 'data-t': 'readme-hw' }, t('help.readme'))), hardwareCard(), matrixCard()]; }
 
 // ----- hardware: board, BOOT button, LED -----
 // The board picked here is only a mask over the chip's pins plus the BOOT / LED defaults; "generic" shows every pin and lets you set BOOT / LED by hand.
@@ -784,14 +785,14 @@ function paintCover(pct) { $('coverpct').textContent = pct + '%'; $('coverbar').
 // ---------- start ----------
 function chooseLanguage(l) {
   setLang(l); try { localStorage.setItem('tapdeck.lang', l); } catch (e) { /* private mode */ }
-  applyStatic(); $('lang2').value = l;
+  applyStatic(); $('lang2').value = l; $('readme').href = readmeUrl();
   updateStatus(); if (S.cfg && S.dev) render();
 }
 function start() {
   S.demo = new URLSearchParams(location.search).has('demo');
   let saved = null; try { saved = localStorage.getItem('tapdeck.lang'); } catch (e) { /* ignore */ }
   setLang(detectLang(location.search, saved, navigator.languages || [navigator.language || 'en']));
-  applyStatic();
+  applyStatic(); $('readme').href = readmeUrl();
   for (const l of Object.keys(LANGS)) $('lang2').append(h('option', { value: l }, LANG_NAMES[l]));
   $('lang2').value = getLang(); $('lang2').onchange = (e) => chooseLanguage(e.target.value);
   for (const id of ['connect', 'connect2']) $(id).onclick = connect;
