@@ -171,7 +171,7 @@ if (fs.existsSync('firmware/latest.json')) {
     const bin = fs.readFileSync('firmware/' + im.file), img = parseImage(new Uint8Array(bin)), chip = Object.values(CHIPS).find((c) => c.key === key);
     ok(chip && img.chip === chip.id && img.version === j.version && img.project === 'tapdeck' && bin.length === im.size && crypto.createHash('sha256').update(bin).digest('hex') === im.sha256, `latest.json matches ${im.file} (chip ${key}, version in the image, size, sha256)`);
   }
-  ok(Object.keys(j.images || {}).length === 3, 'latest.json lists an image for each of the three chips');
+  ok(Object.keys(j.images || {}).length === Object.keys(CHIPS).length, 'latest.json lists an image for every supported chip');
 }
 ok(cmpVersion('2026.12.08.2', '2026.12.08.10') === -1 && cmpVersion('2026.12.09.1', '2026.12.08.9') === 1 && cmpVersion('2026.12.08', '2026.12.08.1') === -1 && cmpVersion('0.2', '2026.12.08.1') === -1 && cmpVersion('1.2', '1.2') === 0, 'version compare: dates, several builds a day, old numbers');
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS'); process.exit(fail ? 1 : 0);
