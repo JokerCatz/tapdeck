@@ -40,7 +40,7 @@ static void t_info_read(void)
     size_t n = call(q, 2);
     assert(r[0] == (TDK_OP_INFO | 0x80) && r[1] == 7 && r[2] == 0 && r[3] == TDK_PROTO_VERSION);
     assert(r[4] == (TDK_CFG_SIZE & 0xFF) && r[5] == (TDK_CFG_SIZE >> 8) && r[6] == TDK_NPINS && r[7] == TDK_NLAYERS && r[8] == TDK_NSRC && r[9] == 247 && r[10] == 0);
-    int fw = r[11]; assert(fw == 3 && !memcmp(r + 12, TDK_FW_VERSION, 3));
+    int fw = r[11]; assert(fw == (int)sizeof TDK_FW_VERSION - 1 && !memcmp(r + 12, TDK_FW_VERSION, (size_t)fw));
     const uint8_t *pt = r + 12 + fw;
     assert(n == (size_t)(12 + fw + 3 * TDK_NPINS + 4) && pt[3 * TDK_NPINS] == 0 && pt[3 * TDK_NPINS + 1] == 0x10 && pt[3 * TDK_NPINS + 2] == 0 && pt[0] == 0 && pt[1] == 0 && pt[3 * 9] == 9 && (pt[3 * 9 + 2] & TDK_PINF_BOOT) && pt[3 * 5 + 1] == 0xFF);
     // read the whole blob back in chunks and compare

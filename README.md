@@ -22,6 +22,7 @@ ESP-IDF v6.1 is expected to be installed. Build files go to `~/.cache/tapdeck`, 
     tools/idf.sh -p /dev/serial/by-id/<board> flash
     tools/hosttest.sh        # unit tests on the PC, no hardware
     tools/webtest.sh         # config page tests (node + headless Chrome)
+    tools/release.sh         # date-versioned release build (see docs/releasing.md)
 
 Plug the board in **without** holding BOOT (holding it at power-up means "download mode"). BOOT works as a button after start-up.
 

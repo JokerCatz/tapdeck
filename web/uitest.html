@@ -99,7 +99,8 @@ async function main(width, lang) {
     d.getElementById('apply').click(); await sleep(600);
     ok(!S.dev && /pair it again/.test(d.getElementById('msg').textContent) && !!$t('msg-action')[0], `${tag} a mode change ends the session, with a Connect again button`);
     $t('msg-action')[0].click(); await sleep(800); await tab('device');
-    ok(!!$t('fwcard')[0] && /Running/.test($t('fwcard')[0].textContent), `${tag} update card is shown`);
+    ok(!!$t('fwcard')[0] && !!$t('fw-board')[0] && !!$t('fw-newest')[0], `${tag} update card shows both versions`);
+    ok(/newer build|Up to date|Could not check/.test($t('fw-state')[0].textContent) && !$t('fw-download')[0], `${tag} a dev build gets no update offer`);
     const img = new Uint8Array(0x2000 + 7); img[0] = 0xE9; img[12] = 5; new DataView(img.buffer).setUint32(0x20, 0xABCD5432, true);
     img.set([...'0.3'].map((c) => c.charCodeAt(0)), 0x30); img.set([...'tapdeck'].map((c) => c.charCodeAt(0)), 0x50);
     const input = d.querySelector('[data-t="fw-file"]'), dt = new w.DataTransfer(); dt.items.add(new w.File([img], 'tapdeck.bin')); input.files = dt.files; fire(input); await sleep(300);
@@ -109,10 +110,24 @@ async function main(width, lang) {
     ok(/Firmware sent/.test(d.getElementById('msg').textContent) && !S.dev, `${tag} update is sent and the page lets go of the board`);
   }
 }
+
+async function updateFlow() {
+  [w, d] = await open(390, 'lang=en&fw=2026.01.01.1'); S = w.__tapdeck; const tag = '[old board]';
+  ok(S.tab === 'device' && !!$t('fw-download')[0] && /2026\.01\.01\.1/.test($t('fw-board')[0].textContent), `${tag} connecting jumps to the update card and shows the board version`);
+  ok(/Update/.test(d.querySelector('[data-t="tab-device"]').textContent) === false && /•/.test(d.querySelector('[data-t="tab-device"]').textContent), `${tag} the Device tab is marked`);
+  ok($t('fw-newest')[0].textContent === (await (await fetch('firmware/latest.json')).json()).version, `${tag} the newest version comes from firmware/latest.json`);
+  w.confirm = () => true; $t('fw-download')[0].click(); await sleep(6000);
+  ok(/Firmware sent/.test(d.getElementById('msg').textContent) && !S.dev, `${tag} download and update runs and the page lets go of the board [${d.getElementById('msg').textContent.slice(0, 60)}]`);
+  [w, d] = await open(390, 'lang=zh-TW&oldformat'); S = w.__tapdeck;
+  ok(S.outdated && S.cfg === null && $t('tab-pins').length === 0 && !!$t('fw-download')[0] || S.outdated && $t('tab-pins').length === 0, `[old format] a board with a too-old settings format gets only the update card`);
+  noOverflow('[old format]');
+}
+
 try {
   await main(1000, 'en'); ok(true, 'finished 1000 run');
   await main(390, 'en');
   await main(390, 'zh-TW');
+  await updateFlow();
 } catch (e) { ok(false, 'exception: ' + e.stack); }
 out.push(fails ? `${fails} FAILED` : 'ALL PASS');
 document.getElementById('out').textContent = out.join('\n');

@@ -1,7 +1,7 @@
 // tapdeck config page: UI. State lives in S; render() rebuilds the current tab, live frames only repaint classes (paintLive).
 // Rules that keep it phone-friendly: nothing asynchronous calls render() (live frames, timers, progress only patch nodes), text inputs only
 // mutate state and call markDirty(), strings come from t() (never glued together), data-t attributes are hooks for the scripted test.
-import { connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, NPINS, NLAYERS, NPLANES, FN_PLANE, PIN_GPIO } from './tapdeck.js';
+import { cmpVersion, CFG_SIZE, connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, NPINS, NLAYERS, NPLANES, FN_PLANE, PIN_GPIO } from './tapdeck.js';
 import { KEYS, keyGroup, MODS, CONSUMER, AXES, MOUSE_BTNS, HAT, XBOX_BUTTONS, ACTION_TYPES, actionLabel } from './keys.js';
 import { t, setLang, getLang, detectLang, applyStatic } from './i18n.js';
 
@@ -21,7 +21,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // ---------- state ----------
 const S = { dev: null, info: null, cfg: null, saved: null, dirty: false, tab: 'pins', layer: 0, sel: null, openPin: null, pick: null, update: null,
-  live: null, base: null, hot: {}, hotTimer: {}, demo: false, restarting: false, modeSwitch: false, keep: {} };
+  latest: null, outdated: false, live: null, base: null, hot: {}, hotTimer: {}, demo: false, restarting: false, modeSwitch: false, keep: {} };
 const flags = (i) => (S.info ? S.info.pins[i].flags : 0), adcOf = (i) => (S.info ? S.info.pins[i].adc : i < 5 ? i : -1);
 const gpio = (i) => PIN_GPIO[i];
 const p2 = (n) => String(n).padStart(2, '0');   // GPIO numbers are always shown with two digits, in a monospace face
@@ -42,7 +42,7 @@ function errText(e) {
 }
 function updateStatus() {
   const s = $('status');
-  s.textContent = S.dev && S.cfg ? t('status.on', { name: S.cfg.name, fw: S.info.fw }) : t('status.off');
+  s.textContent = S.dev && S.info ? t('status.on', { name: S.cfg ? S.cfg.name : '?', fw: S.info.fw }) : t('status.off');
   s.classList.toggle('on', !!S.dev);
 }
 function markDirty() {
@@ -54,14 +54,22 @@ addEventListener('beforeunload', (e) => { if (S.dirty || (S.update && S.update.b
 // ---------- connection ----------
 async function connect() {
   try {
-    if (S.demo) { const { mockDevice } = await import('./mock.js'); S.dev = mockDevice(); }
+    if (S.demo) { const { mockDevice } = await import('./mock.js'); const q = new URLSearchParams(location.search); S.dev = mockDevice(q.get('fw') || undefined, q.has('oldformat') ? 855 : undefined); }
     else S.dev = await connectBle(navigator.bluetooth, onDisconnected);
     S.info = await S.dev.info();
-    S.cfg = await S.dev.readConfig(); normalize(S.cfg); S.saved = clone(S.cfg); S.dirty = false; S.live = null; S.base = null; S.sel = null; S.openPin = null;
+    S.latest = await fetchLatest();
+    S.outdated = S.info.cfgSize !== CFG_SIZE;   // a firmware this page cannot read the settings of: only offer the update
+    S.live = null; S.base = null; S.sel = null; S.dirty = false; S.update = null;
+    if (S.outdated) { S.cfg = null; S.saved = null; }
+    else {
+      S.cfg = await S.dev.readConfig(); normalize(S.cfg); S.saved = clone(S.cfg);
+      S.dev.onLive = onLive;
+      await S.dev.monitor(true, +$('pull').value);
+    }
     markDirty();
-    S.dev.onLive = onLive;
-    await S.dev.monitor(true, +$('pull').value);
     $('msg').className = '';
+    if (S.outdated) say(t('fw.tooOld'), 'err', 0);
+    else if (updateAvailable()) { S.tab = 'device'; say(t('msg.updateAvailable', { version: S.latest.version }), 'ok', 6000); }
     $('connect').style.display = 'none'; $('disconnect').style.display = ''; $('intro').style.display = 'none'; $('app').style.display = '';
     updateStatus(); render();
   } catch (e) {
@@ -71,6 +79,17 @@ async function connect() {
     S.dev = null;
   }
 }
+// The newest published firmware: web/firmware/latest.json, written by tools/release.sh next to the matching tapdeck.bin.
+async function fetchLatest() {
+  if (S.latest) return S.latest;
+  try {
+    const r = await fetch('firmware/latest.json', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && typeof j.version === 'string' && typeof j.file === 'string' ? j : null;
+  } catch (e) { return null; }
+}
+const updateAvailable = () => !!(S.latest && S.info && S.info.otaMax && cmpVersion(S.info.fw, S.latest.version) < 0);
 function onDisconnected() {
   S.dev = null; S.live = null; S.dirty = false; markDirty(); updateStatus();
   $('connect').style.display = ''; $('disconnect').style.display = 'none';
@@ -140,7 +159,8 @@ const field = (label, ...ctl) => h('div', { class: 'row' }, h('label', { class: 
 const TABS = ['pins', 'layout', 'keys', 'device'];
 function render() {
   const nav = $('tabs');
-  nav.replaceChildren(...TABS.map((id) => h('button', { class: S.tab === id ? 'sel' : '', 'data-t': 'tab-' + id, onclick: () => { S.tab = id; render(); } }, t('tab.' + id))));
+  if (S.outdated) { nav.replaceChildren(); $('view').replaceChildren(firmwareCard()); return; }
+  nav.replaceChildren(...TABS.map((id) => h('button', { class: S.tab === id ? 'sel' : '', 'data-t': 'tab-' + id, onclick: () => { S.tab = id; render(); } }, t('tab.' + id) + (id === 'device' && updateAvailable() ? ' •' : ''))));
   const keep = [...document.querySelectorAll('[data-keep]')].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]);
   const v = $('view');
   document.body.classList.toggle('has-sheet', S.tab === 'keys' && S.sel !== null);
@@ -422,9 +442,15 @@ function viewDevice() {
 
 // ----- firmware update -----
 function firmwareCard() {
-  const U = S.update, card = h('div', { class: 'card', 'data-t': 'fwcard' }, h('h2', {}, t('fw.title')));
+  const U = S.update, L = S.latest, card = h('div', { class: 'card', 'data-t': 'fwcard' }, h('h2', {}, t('fw.title')));
   if (!S.info.otaMax) { card.append(h('p', { class: 'mute small' }, t('fw.unsupported'))); return card; }
-  card.append(h('p', { class: 'small mute', style: 'margin:0 0 .5rem' }, t('fw.help', { fw: S.info.fw })));
+  const newer = updateAvailable(), cmp = L ? cmpVersion(S.info.fw, L.version) : 0;
+  card.append(h('div', { class: 'row' }, h('span', {}, t('fw.board')), h('b', { 'data-t': 'fw-board' }, S.info.fw)),
+    h('div', { class: 'row' }, h('span', {}, t('fw.newest')), h('b', { 'data-t': 'fw-newest' }, L ? L.version : '—')),
+    h('p', { class: 'small ' + (newer ? '' : 'mute'), 'data-t': 'fw-state' }, !L ? t('fw.checkFailed') : newer ? t('fw.available') : cmp === 0 ? t('fw.upToDate') : t('fw.newerBoard')));
+  if (newer) card.append(h('div', { class: 'row stack' }, h('button', { class: 'primary', 'data-t': 'fw-download', disabled: S.dirty, onclick: downloadAndUpdate }, t('fw.download', { version: L.version })),
+    S.dirty ? h('p', { class: 'small mute' }, t('fw.applyFirst')) : ''));
+  card.append(h('p', { class: 'small mute', style: 'margin:.5rem 0' }, t('fw.help')));
   card.append(h('div', { class: 'row stack' }, h('button', { 'data-t': 'fw-choose', onclick: () => $('fwfile').click() }, t('fw.choose'))));
   if (U) {
     card.append(h('p', { 'data-t': 'fw-desc' }, t('fw.desc', { name: U.name, version: U.img.version, date: U.img.date.trim(), kb: (U.img.size / 1024).toFixed(0) })));
@@ -433,6 +459,19 @@ function firmwareCard() {
       S.dirty ? h('p', { class: 'small mute' }, t('fw.applyFirst')) : ''));
   }
   return card;
+}
+async function downloadAndUpdate() {
+  const L = S.latest;
+  try {
+    say(t('fw.downloading'), 'ok', 0);
+    const r = await fetch(`firmware/${L.file}?v=${encodeURIComponent(L.version)}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const bytes = new Uint8Array(await r.arrayBuffer()), img = parseImage(bytes);
+    if (img.project !== 'tapdeck' || img.version !== L.version) throw new Error(t('fw.mismatch', { got: img.version, want: L.version }));
+    $('msg').className = '';
+    S.update = { bytes, name: L.file, img, pct: 0, busy: false };
+  } catch (e) { say(t('fw.downloadFailed', { err: e.message }), 'err', 0); return; }
+  await startUpdate();
 }
 async function startUpdate() {
   const U = S.update;

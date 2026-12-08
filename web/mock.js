@@ -1,13 +1,13 @@
 // A pretend board for trying the page without hardware (open index.html?demo). It speaks the real protocol through the same Device class.
 import { Device, emptyConfig, encodeConfig, decodeConfig, CFG_SIZE, ACT } from './tapdeck.js';
 
-export function mockDevice() {
+export function mockDevice(fwVersion = '9999.01.01.1', cfgSize = CFG_SIZE) {   // default: a build newer than any release
   const cfg = emptyConfig();
   cfg.name = 'demo-pad';
   Object.assign(cfg.pins[9], { role: 1, name: 'BOOT' }); cfg.keymap[0][9] = { type: ACT.KEY, param: 0x04 };
   Object.assign(cfg.pins[0], { role: 4, name: 'Stick' }); cfg.analog[0] = { target: 1, axis: 4, min: 0, max: 4095, center: 2048, dead: 64 };
   let ota = null, stored = encodeConfig(cfg), stage = null, notify = () => {}, timer = null, tick = 0;
-  const fw = [...'demo'].map((c) => c.charCodeAt(0));
+  const fw = [...fwVersion].map((c) => c.charCodeAt(0));
   const gpios = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21];
   const reply = (op, seq, st, data = []) => setTimeout(() => notify(Uint8Array.from([op | 0x80, seq, st, ...data])), 5);
   const frame = () => {   // pin 9 "pressed" for a moment every few seconds, pin 0 slowly sweeping
@@ -20,7 +20,7 @@ export function mockDevice() {
     onNotify: (f) => { notify = f; }, close: async () => clearInterval(timer),
     write: async (f) => {
       const op = f[0], seq = f[1], p = f.subarray(2);
-      if (op === 1) reply(op, seq, 0, [1, CFG_SIZE & 255, CFG_SIZE >> 8, 13, 4, 39, 0, 1, fw.length, ...fw, ...gpios.flatMap((g, i) => [g, i < 5 ? i : 255, g === 8 ? 3 : g === 9 ? 5 : g === 2 ? 1 : 0]), 0, 0, 0x1E, 0]);
+      if (op === 1) reply(op, seq, 0, [1, cfgSize & 255, cfgSize >> 8, 13, 4, 39, 0, 1, fw.length, ...fw, ...gpios.flatMap((g, i) => [g, i < 5 ? i : 255, g === 8 ? 3 : g === 9 ? 5 : g === 2 ? 1 : 0]), 0, 0, 0x1E, 0]);
       else if (op === 2) { const o = p[0] | (p[1] << 8); reply(op, seq, 0, stored.subarray(o, o + p[2])); }
       else if (op === 3) { stage = new Uint8Array(p[0] | (p[1] << 8)); reply(op, seq, 0); }
       else if (op === 4) { stage.set(p.subarray(2), p[0] | (p[1] << 8)); reply(op, seq, 0); }

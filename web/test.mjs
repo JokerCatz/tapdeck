@@ -86,4 +86,14 @@ ok(r1.fw === r2.fw && r3.npins === 13, 'concurrent requests are serialized');
   let e2 = ''; try { parseImage(new Uint8Array(500)); } catch (x) { e2 = x.message; }
   ok(/not an ESP32/.test(e2), 'a random file is recognised');
 }
+
+
+// the published firmware: latest.json must describe the .bin next to it (written by tools/release.sh)
+import crypto from 'node:crypto'; import { cmpVersion } from './tapdeck.js';
+if (fs.existsSync('firmware/latest.json')) {
+  const j = JSON.parse(fs.readFileSync('firmware/latest.json')), bin = fs.readFileSync('firmware/' + j.file), img = parseImage(new Uint8Array(bin));
+  ok(/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(j.version), 'published version looks like YYYY.MM.DD.N');
+  ok(img.version === j.version && img.project === 'tapdeck' && bin.length === j.size && crypto.createHash('sha256').update(bin).digest('hex') === j.sha256, 'latest.json matches the .bin (version in the image, size, sha256)');
+}
+ok(cmpVersion('2026.12.08.2', '2026.12.08.10') === -1 && cmpVersion('2026.12.09.1', '2026.12.08.9') === 1 && cmpVersion('2026.12.08', '2026.12.08.1') === -1 && cmpVersion('0.2', '2026.12.08.1') === -1 && cmpVersion('1.2', '1.2') === 0, 'version compare: dates, several builds a day, old numbers');
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS'); process.exit(fail ? 1 : 0);

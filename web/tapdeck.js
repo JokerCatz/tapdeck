@@ -7,6 +7,12 @@ export const UUID = {
   evt: '7e4f0003-9b2a-4c3d-8e1f-746170646563',
 };
 export const NPINS = 13, NLAYERS = 4, NPLANES = 5, FN_PLANE = 4, NSRC = 39, CFG_SIZE = 972;   // planes 0..3 are the layers, plane 4 holds the Fn hotkeys
+// Firmware versions are dates: YYYY.MM.DD.N (N = 1, 2, ... for several builds in one day). Older "0.2" style numbers compare fine too.
+export function cmpVersion(a, b) {
+  const x = String(a).split('.').map((n) => parseInt(n, 10) || 0), y = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
 export const PIN_GPIO = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21];
 export const ROLE = { UNUSED: 0, BUTTON: 1, ENC_A: 2, ENC_B: 3, ANALOG: 4 };
 export const ACT = { NONE: 0, RESERVED: 1, KEY: 2, MOUSE: 3, WHEEL: 4, HWHEEL: 5, CONSUMER: 6, GP_BTN: 7, GP_HAT: 8, GP_AXIS: 9, FN: 10, LAYER_GO: 11, LAYER_STEP: 12 };
