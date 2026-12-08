@@ -156,7 +156,7 @@ const findFn = (c) => c.pins.findIndex((q, i) => q.role === ROLE.BUTTON && c.key
 function enforceFn(c, fn) {
   for (let l = 0; l < NLAYERS; l++) for (let s = 0; s < c.keymap[l].length; s++) {
     const a = c.keymap[l][s];
-    if (a.type === ACT.TRANSPARENT || a.type === ACT.LAYER_MO || a.type === ACT.LAYER_TG || (a.type === ACT.LAYER_TO && l & 1)) c.keymap[l][s] = NONE();
+    if (a.type === ACT.TRANSPARENT || a.type === ACT.LAYER_MO || a.type === ACT.LAYER_TG) c.keymap[l][s] = NONE();
     else if (a.type === ACT.LAYER_TO) a.param = a.param >= 2 ? 2 : 0;
   }
   if (fn >= 0) { c.keymap[0][fn] = { type: ACT.LAYER_MO, param: 1 }; c.keymap[2][fn] = { type: ACT.LAYER_MO, param: 3 }; }
@@ -353,7 +353,7 @@ function viewKeys() {
 function editor() {
   const c = S.cfg, sel0 = S.sel, q = c.pins[sel0.pin], enc = q.role === ROLE.ENC_A, src = sourceOf(sel0);
   const a = c.keymap[S.layer][src], set = (type, param) => {
-    if (type === ACT.LAYER_TO) { c.keymap[0][src] = { type, param: 2 }; c.keymap[2][src] = { type, param: 0 }; render(); return; }
+    if (type === ACT.LAYER_TO) { const o = S.layer & 1; c.keymap[o][src] = { type, param: 2 }; c.keymap[2 + o][src] = { type, param: 0 }; render(); return; }   // A→B on layer A's plane, B→A on layer B's plane
     a.type = type; a.param = param & 0xFFFF; render(); };
   const p = a.param, s8 = ((p & 0xFF) << 24) >> 24, body = [];
   if (sel0.pin === findFn(c)) return h('div', { class: 'sheet', 'data-t': 'editor' }, h('div', { class: 'sh' }, h('b', {}, pinTitle(sel0.pin)), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')), h('p', {}, t('keys.isFn')));
@@ -386,7 +386,7 @@ function editor() {
   } else if (a.type === ACT.LAYER_TO) {
     body.push(h('p', { class: 'small mute' }, t('keys.swapHelp')));
   }
-  const typeSel = sel(ACTION_TYPES.filter(([ty]) => ty !== ACT.LAYER_TO || !(S.layer & 1)).map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
+  const typeSel = sel(ACTION_TYPES.map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
   return h('div', { class: 'sheet', 'data-t': 'editor' },
     h('div', { class: 'sh' }, h('b', {}, t('keys.editing', { pin: pinTitle(sel0.pin), layer: layerName(S.layer) })), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')),
     enc ? seg([['cw', '↻ ' + t('keys.cw')], ['ccw', '↺ ' + t('keys.ccw')]], sel0.dir, (d) => { S.sel = { pin: sel0.pin, dir: d }; render(); }, 'dir') : '',

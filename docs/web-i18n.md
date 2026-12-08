@@ -16,5 +16,5 @@ The firmware still has 4 layers with transparent/MO/TG/TO actions. The page pres
 
 - The Fn key is one button, stored as momentary-layer (MO) on layer 0 (→1) and layer 2 (→3). The page keeps this consistent; any other MO/TG action is cleared.
 - No transparency: an empty key is "nothing" and blocks lower layers. Transparent keys from older configs are read as "nothing" when the page connects.
-- "Swap A ↔ B" is TO on the layer-0 and layer-2 planes of the key (A→B and B→A). TO is not offered in Fn planes.
+- "Swap A ↔ B" is TO on the layer-0 and layer-2 planes of the key (A→B and B→A). The same action is offered in the Fn planes (planes 1 and 3).
 - "Copy here" and "Empty this layer" start a layer from another or from scratch.
