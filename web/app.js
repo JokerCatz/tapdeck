@@ -1,7 +1,7 @@
 // tapdeck config page: UI. State lives in S; render() rebuilds the current tab, live frames only repaint classes (paintLive).
 // Rules that keep it phone-friendly: nothing asynchronous calls render() (live frames, timers, progress only patch nodes), text inputs only
 // mutate state and call markDirty(), strings come from t() (never glued together), data-t attributes are hooks for the scripted test.
-import { TARGET, cmpVersion, geom, setChip, CHIPS, chipName, convertConfig, LED, COLOR_ORDERS, PINF, connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, MX, MX_MAX, NMKEY, NPINS, NBTN, NLAYERS, NPLANES, FN_PLANE, PIN_GPIO } from './tapdeck.js';
+import { TARGET, cmpVersion, geom, setChip, CHIPS, chipName, UNTESTED_CHIPS, convertConfig, LED, COLOR_ORDERS, PINF, connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, MX, MX_MAX, NMKEY, NPINS, NBTN, srcBtn, NLAYERS, NPLANES, FN_PLANE, PIN_GPIO } from './tapdeck.js';
 import { BOARDS } from './boards.js';
 import { KEYS, keyGroup, MODS, CONSUMER, AXES, MOUSE_BTNS, HAT, XBOX_BUTTONS, ACTION_TYPES, actionLabel } from './keys.js';
 import { t, setLang, getLang, detectLang, applyStatic, LANGS, LANG_NAMES } from './i18n.js';
@@ -63,7 +63,7 @@ addEventListener('beforeunload', (e) => { if (S.dirty || (S.update && S.update.b
 // ---------- connection ----------
 async function connect() {
   try {
-    if (S.demo) { const { mockDevice } = await import('./mock.js'); const q = new URLSearchParams(location.search); S.dev = mockDevice(q.get('fw') || undefined, q.has('oldformat') ? 855 : undefined, { s3: 9, esp32: 0 }[q.get('chip')] ?? 5); }
+    if (S.demo) { const { mockDevice } = await import('./mock.js'); const q = new URLSearchParams(location.search); S.dev = mockDevice(q.get('fw') || undefined, q.has('oldformat') ? 855 : undefined, { s3: 9, esp32: 0, c6: 13, c5: 23 }[q.get('chip')] ?? 5); }
     else S.dev = await connectBle(navigator.bluetooth, onDisconnected);
     S.info = await S.dev.info();
     S.latest = await fetchLatest();
@@ -209,7 +209,6 @@ function render() {
 // The Fn key is the same on every layer, so it is stored as the "Fn" action on layers 0..3; this page keeps that consistent.
 const NONE = () => ({ type: ACT.NONE, param: 0 });
 // Buttons: pins with the button role, then the keys of the matrix (button index NPINS + row * 8 + column). A button's keymap source is srcBtn(b).
-const srcBtn = (b) => (b < NPINS ? b : 2 * NPINS + b);
 const mxSizeOf = (c) => [c.pins.filter((q) => q.role === ROLE.MROW).length, c.pins.filter((q) => q.role === ROLE.MCOL).length];
 const buttonsOf = (c) => {
   const out = c.pins.map((q, i) => i).filter((i) => c.pins[i].role === ROLE.BUTTON), [nr, nc] = mxSizeOf(c);
@@ -376,6 +375,7 @@ function hardwareCard() {
   const c = S.cfg, b = boardOf(c), generic = !b;
   const pinOpts = (extra, except) => [...extra, ...c.pins.map((q, i) => [gpio(i), 'GPIO' + p2(gpio(i))]).filter(([g], k) => (c.pins[k].role === ROLE.UNUSED || g === c.boot || g === c.led.gpio) && g !== except)];
   const card = h('div', { class: 'card', 'data-t': 'hw-card' }, h('h2', {}, t('hw.title')),
+    UNTESTED_CHIPS.includes(c.chip) ? h('p', { class: 'small bad', 'data-t': 'hw-untested' }, t('hw.untested', { chip: chipName(c.chip) })) : '',
     field(t('hw.board'), sel([[0, t('hw.generic', { chip: chipName(c.chip) })], ...BOARDS.filter((x) => x.chip === c.chip).map((x) => [x.num, x.name])], c.board, (v) => applyBoard(+v), { 'data-t': 'board', class: 'grow' })),
     h('p', { class: 'small mute', style: 'margin:0', 'data-t': 'hw-summary' }, c.boot === 255 ? t('hw.noBoot') : t('hw.boot', { gpio: p2(c.boot) }), ' · ', ledText(c)));
   if (generic) {

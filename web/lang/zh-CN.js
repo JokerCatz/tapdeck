@@ -208,4 +208,5 @@ export default {
   'layout.mxPlaced': '矩阵按键都已放好',
   'layout.mxPlace': '把矩阵整块放上去',
   'guide.next': '下一步：{tab}',
+  'hw.untested': '{chip} 的支持已能编译，但从未在实体开发板上跑过。引脚数据来自数据手册，使用前请逐一确认。',
 };

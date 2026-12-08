@@ -35,10 +35,18 @@ export const CHIPS = {
     P(0, -1, 1), P(1, 0), P(2, 1), P(3, 2, 1), P(4, 3), P(5, 4), P(6, 5), P(7, 6), P(8, 7), P(9, 8), P(10, 9),
     P(11), P(12), P(13), P(14), P(15), P(16), P(17), P(18), P(21),
     P(38), P(39), P(40), P(41), P(42), P(43), P(44), P(45, -1, 1), P(46, -1, 1), P(47), P(48)] },
+  13: { id: 13, key: 'esp32c6', name: 'ESP32-C6', nadc: 7, boot: 9, led: { type: LED.WS2812, gpio: 8, low: false, order: 0 }, pins: [
+    P(0, 0), P(1, 1), P(2, 2), P(3, 3), P(4, 4, 1), P(5, 5, 1), P(6, 6), P(7), P(8, -1, 1), P(9, -1, 1), P(10), P(11),
+    P(14), P(15, -1, 1), P(16), P(17), P(18), P(19), P(20), P(21), P(22), P(23)] },
+  23: { id: 23, key: 'esp32c5', name: 'ESP32-C5', nadc: 6, boot: 28, led: { type: LED.WS2812, gpio: 27, low: false, order: 0 }, pins: [
+    P(0), P(1, 0), P(2, 1, 1), P(3, 2), P(4, 3), P(5, 4), P(6, 5), P(7, -1, 1), P(8), P(9), P(10), P(11), P(12),
+    P(15), P(23), P(24), P(25, -1, 1), P(26, -1, 1), P(27, -1, 1), P(28, -1, 1)] },
   0: { id: 0, key: 'esp32', name: 'ESP32', nadc: 8, boot: 0, led: { type: LED.NONE, gpio: 255, low: false, order: 0 }, pins: [
     P(0, -1, 1), P(2, -1, 1), P(4), P(5, -1, 1), P(12, -1, 1), P(13), P(14), P(15, -1, 1), P(16, -1, 4), P(17, -1, 4), P(18), P(19), P(21), P(22), P(23), P(25), P(26), P(27),
     P(32, 4), P(33, 5), P(34, 6, 2), P(35, 7, 2), P(36, 0, 2), P(39, 3, 2)] },
 };
+// Chips that were built but never run on hardware (docs/multi-chip.md): the page says so.
+export const UNTESTED_CHIPS = [13, 23];
 export const chipName = (id) => (CHIPS[id] ? CHIPS[id].name : `chip ${id}`);
 
 // Everything that depends on the chip's pin count: sources per plane, blob offsets and size (docs/config-format.md).
@@ -63,7 +71,6 @@ export const pinIndex = (chip, gpio) => geom(chip).gpios.indexOf(gpio);
 export const srcBtn = (b, n = NPINS) => (b < n ? b : 2 * n + b);
 export const srcCw = (p, n = NPINS) => n + p;
 export const srcCcw = (p, n = NPINS) => 2 * n + p;
-export const mxKey = (r, c, n = NPINS) => n + r * MX_MAX + c;   // button index of a matrix crossing
 
 // ---------- config blob ----------
 let crcTable;

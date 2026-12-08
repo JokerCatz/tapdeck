@@ -5,7 +5,22 @@
 #define I TDK_PINF_INPUT_ONLY
 #define R TDK_PINF_RISKY
 
-#if TDK_CHIP == TDK_CHIP_ESP32S3
+#if TDK_CHIP == TDK_CHIP_ESP32C6
+// Not tested on hardware. GPIO12/13 are USB D-/D+, GPIO24..30 are the SPI flash. GPIO16/17 (UART0) are free because the console is USB-Serial-JTAG.
+// Strapping: GPIO4, 5, 8, 9, 15. ADC1 = GPIO0..6.
+const tdk_pin_info_t tdk_pin_info[TDK_NPINS] = {
+    { 0, 0, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 3, 3, 0 }, { 4, 4, S }, { 5, 5, S }, { 6, 6, 0 }, { 7, -1, 0 }, { 8, -1, S }, { 9, -1, S }, { 10, -1, 0 }, { 11, -1, 0 },
+    { 14, -1, 0 }, { 15, -1, S }, { 16, -1, 0 }, { 17, -1, 0 }, { 18, -1, 0 }, { 19, -1, 0 }, { 20, -1, 0 }, { 21, -1, 0 }, { 22, -1, 0 }, { 23, -1, 0 },
+};
+const tdk_chip_defaults_t tdk_chip_defaults = { 9, TDK_LED_WS2812, 8, 0 };   // ESP32-C6-DevKitC-1: BOOT on GPIO9, WS2812 on GPIO8
+#elif TDK_CHIP == TDK_CHIP_ESP32C5
+// Not tested on hardware (pin data from the datasheet). GPIO13/14 are USB D-/D+, GPIO16..22 are the SPI flash. Strapping: GPIO2, 7, 25, 26, 27, 28. ADC1 = GPIO1..6.
+const tdk_pin_info_t tdk_pin_info[TDK_NPINS] = {
+    { 0, -1, 0 }, { 1, 0, 0 }, { 2, 1, S }, { 3, 2, 0 }, { 4, 3, 0 }, { 5, 4, 0 }, { 6, 5, 0 }, { 7, -1, S }, { 8, -1, 0 }, { 9, -1, 0 }, { 10, -1, 0 }, { 11, -1, 0 }, { 12, -1, 0 },
+    { 15, -1, 0 }, { 23, -1, 0 }, { 24, -1, 0 }, { 25, -1, S }, { 26, -1, S }, { 27, -1, S }, { 28, -1, S },
+};
+const tdk_chip_defaults_t tdk_chip_defaults = { 28, TDK_LED_WS2812, 27, 0 };   // ESP32-C5-DevKitC-1: BOOT on GPIO28, WS2812 on GPIO27
+#elif TDK_CHIP == TDK_CHIP_ESP32S3
 // GPIO19/20 are USB D-/D+ (the console is USB-Serial-JTAG), GPIO22..25 do not exist, GPIO26..37 are flash/PSRAM. ADC1 = GPIO1..10.
 const tdk_pin_info_t tdk_pin_info[TDK_NPINS] = {
     { 0, -1, S }, { 1, 0, 0 }, { 2, 1, 0 }, { 3, 2, S }, { 4, 3, 0 }, { 5, 4, 0 }, { 6, 5, 0 }, { 7, 6, 0 }, { 8, 7, 0 }, { 9, 8, 0 }, { 10, 9, 0 },

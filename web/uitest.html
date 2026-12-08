@@ -234,6 +234,8 @@ async function hardwareFlow() {
   const back = await S.dev.readConfig();
   ok(back.boot === 3 && back.led.type === 2 && back.led.order === 1 && back.led.gpio === 4, `${tag} BOOT and LED reach the board`);
   noOverflow(tag);
+  { [w, d] = await open(390, 'lang=en&chip=c6'); S = w.__tapdeck; await tab('hw');
+    ok(S.cfg.chip === 13 && S.cfg.pins.length === 22 && !!$t('hw-untested')[0], '[C6] the page follows a C6 board and says it is untested'); }
   for (const [chip, n, label] of [['s3', 9, 'S3'], ['esp32', 0, 'ESP32']]) {
     [w, d] = await open(390, 'lang=en&chip=' + chip); S = w.__tapdeck; const t2 = `[${label}]`; await tab('pins');
     ok(S.cfg.chip === n && S.info.chip === n && S.cfg.pins.length === (n === 9 ? 31 : 24), `${t2} the page follows the chip of the board`);

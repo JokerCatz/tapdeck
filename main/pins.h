@@ -9,8 +9,18 @@
 #define TDK_CHIP_ESP32   0x0000
 #define TDK_CHIP_ESP32S3 0x0009
 #define TDK_CHIP_ESP32C3 0x0005
+#define TDK_CHIP_ESP32C6 0x000D   // C6 and C5: built, never run on hardware (docs/multi-chip.md)
+#define TDK_CHIP_ESP32C5 0x0017
 
-#if defined(CONFIG_IDF_TARGET_ESP32S3) || defined(TDK_HOST_S3)
+#if defined(CONFIG_IDF_TARGET_ESP32C6) || defined(TDK_HOST_C6)
+#define TDK_CHIP TDK_CHIP_ESP32C6
+#define TDK_NPINS 22
+#define TDK_NADC 7           // ADC1 channels 0..6 = GPIO0..6
+#elif defined(CONFIG_IDF_TARGET_ESP32C5) || defined(TDK_HOST_C5)
+#define TDK_CHIP TDK_CHIP_ESP32C5
+#define TDK_NPINS 20
+#define TDK_NADC 6           // ADC1 channels 0..5 = GPIO1..6
+#elif defined(CONFIG_IDF_TARGET_ESP32S3) || defined(TDK_HOST_S3)
 #define TDK_CHIP TDK_CHIP_ESP32S3
 #define TDK_NPINS 31
 #define TDK_NADC 10          // ADC1 channels 0..9 = GPIO1..10

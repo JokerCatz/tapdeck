@@ -26,6 +26,10 @@ int main(void)
     assert(TDK_NPINS == 24 && tdk_pin_index(1) < 0 && tdk_pin_index(3) < 0 && tdk_pin_index(6) < 0 && tdk_pin_index(11) < 0 && tdk_pin_index(34) >= 0);
     assert(tdk_pin_info[tdk_pin_index(34)].flags & TDK_PINF_INPUT_ONLY);
     assert(tdk_pin_info[tdk_pin_index(16)].flags & TDK_PINF_RISKY);
+#elif TDK_CHIP == TDK_CHIP_ESP32C6
+    assert(TDK_NPINS == 22 && tdk_pin_index(12) < 0 && tdk_pin_index(13) < 0 && tdk_pin_index(24) < 0 && tdk_pin_index(9) >= 0 && (tdk_pin_info[tdk_pin_index(9)].flags & TDK_PINF_STRAP));
+#elif TDK_CHIP == TDK_CHIP_ESP32C5
+    assert(TDK_NPINS == 20 && tdk_pin_index(13) < 0 && tdk_pin_index(14) < 0 && tdk_pin_index(16) < 0 && tdk_pin_index(22) < 0 && tdk_pin_index(28) >= 0);
 #else
     assert(TDK_NPINS == 13 && tdk_pin_index(18) < 0 && tdk_pin_index(19) < 0 && tdk_pin_index(9) >= 0 && tdk_pin_info[tdk_pin_index(9)].flags & TDK_PINF_STRAP);
 #endif

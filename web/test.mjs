@@ -55,7 +55,7 @@ if (process.argv[2]) {   // blob written by the C firmware code: the JS codec mu
 
 // chips: sizes, tables, round trips, migration from version 4, conversion between chips
 {
-  ok(geom(5).size === 3667 && geom(9).size === 5413 && geom(0).size === 4734, 'config sizes per chip match the firmware (3667 / 5413 / 4734)');
+  ok(geom(5).size === 3667 && geom(9).size === 5413 && geom(0).size === 4734 && geom(13).size === 4540 && geom(23).size === 4346, 'config sizes per chip match the firmware (3667 / 5413 / 4734 / 4540 / 4346)');
   for (const id of [5, 9, 0]) {
     const c = emptyConfig(id); c.name = 'x'; c.boot = id === 5 ? 9 : 255; c.led = { type: LED.WS2812, gpio: CHIPS[id].pins[3][0], low: false, order: 5 }; c.board = 7;
     c.pins[1] = { role: ROLE.BUTTON, pull: 1, invert: 0, debounce: 5, peer: 0, detent: 1, name: 'k' }; c.keymap[2][1] = { type: ACT.KEY, param: 9 };
@@ -64,10 +64,12 @@ if (process.argv[2]) {   // blob written by the C firmware code: the JS codec mu
     ok(eq(back, c) && encodeConfig(c).length === geom(id).size, `${CHIPS[id].name}: round trip incl. boot/LED/board fields`);
   }
   // the page's tables must agree with the firmware's main/pins.c
-  const src = fs.readFileSync(new URL('../main/pins.c', import.meta.url), 'utf8'), blocks = src.split(/#elif|#else/);
+  const src = fs.readFileSync(new URL('../main/pins.c', import.meta.url), 'utf8');
   const parse = (txt) => [...txt.matchAll(/\{ (\d+), (-?\d+), ([SIR0]) \}/g)].map((m) => [+m[1], +m[2], { S: 1, I: 2, R: 4, 0: 0 }[m[3]]]);
-  const [s3t, esp32t, c3t] = [parse(blocks[0].split('#if')[1]), parse(blocks[1]), parse(blocks[2])];
-  ok(eq(CHIPS[9].pins, s3t) && eq(CHIPS[0].pins, esp32t) && eq(CHIPS[5].pins, c3t), 'web chip tables equal main/pins.c');
+  const blockOf = (macro) => { const i = src.search(new RegExp(`#(?:el)?if TDK_CHIP == TDK_CHIP_${macro}\\b`)); return parse(src.slice(i, src.indexOf('tdk_chip_defaults', i))); };
+  ok(Object.entries({ ESP32S3: 9, ESP32C6: 13, ESP32C5: 23, ESP32: 0 }).every(([m, id]) => eq(CHIPS[id].pins, blockOf(m))), 'web chip tables equal main/pins.c (S3, C6, C5, ESP32)');
+  const c3 = parse(src.slice(src.indexOf('#else'), src.indexOf('#endif', src.indexOf('#else'))));
+  ok(eq(CHIPS[5].pins, c3), 'web chip table of the C3 equals main/pins.c');
   // version 4 blob (C3): an unused BOOT / LED slot becomes BOOT / LED, a used one keeps working as a key
   const v4 = (used9, used8) => { const c = emptyConfig(5); if (used9) c.pins[9].role = ROLE.BUTTON; if (used8) c.pins[8].role = ROLE.BUTTON; const b = toV5(encodeConfig(c)); b[2] = 4; b[3] = 0; b[11] = b[12] = b[13] = b[31] = 0; new DataView(b.buffer).setUint32(6, crc32(b.subarray(10)), true); return b; };
   let m = decodeConfig(v4(false, false)); ok(m.chip === 5 && m.boot === 9 && m.led.type === LED.GPIO && m.led.gpio === 8 && m.led.low, 'version 4 -> 5: BOOT and LED slots become BOOT / LED');

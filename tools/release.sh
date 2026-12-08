@@ -3,11 +3,11 @@
 # write web/firmware/tapdeck-<chip>.bin + latest.json (what the config page checks to offer the update).
 #   tools/release.sh            build and prepare only
 #   tools/release.sh --publish  also commit, tag vVERSION, push and create the GitHub release (update images + one factory image per chip)
-# Chips: esp32c3, esp32s3, esp32 (see docs/multi-chip.md). Needs ESP-IDF with all three toolchains installed.
+# Chips: esp32c3, esp32s3, esp32, plus esp32c6 and esp32c5 (built, never run on hardware; see docs/multi-chip.md). Needs ESP-IDF with every toolchain installed.
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd); cd "$root"
 out=${TAPDECK_OUT:-$HOME/.cache/tapdeck}
-chips="esp32c3 esp32s3 esp32"
+chips="esp32c3 esp32s3 esp32 esp32c6 esp32c5"   # the last two are built but untested
 # Version: given as the first argument (tools/release.sh 1 --publish), otherwise today's date + .N (N counts builds of the same day).
 case "$1" in --*|"") today=$(date +%Y.%m.%d); n=1
   if [ -f web/firmware/latest.json ]; then
@@ -43,6 +43,6 @@ tools/webtest.sh | grep -E "FAIL|ALL PASS" || true
 if [ "$1" = "--publish" ]; then
   git add -A && git commit -m "Release $ver" && git tag "v$ver" && git push && git push --tags
   gh release create "v$ver" web/firmware/tapdeck-*.bin "$out"/release/tapdeck-*-factory-"$ver".bin --title "tapdeck $ver" \
-    --notes "Firmware $ver for ESP32-C3, ESP32-S3 and ESP32. Update from the config page (it offers this version by itself). tapdeck-CHIP.bin is the update image; tapdeck-CHIP-factory-$ver.bin is a whole flash image for a blank board (esptool write-flash 0x0 FILE)."
+    --notes "Firmware $ver for ESP32-C3, ESP32-S3 and ESP32 (tested) and ESP32-C6 and ESP32-C5 (built, never run on hardware). Update from the config page (it offers this version by itself). tapdeck-CHIP.bin is the update image; tapdeck-CHIP-factory-$ver.bin is a whole flash image for a blank board (esptool write-flash 0x0 FILE)."
 fi
 echo "== done: $ver"

@@ -7,4 +7,4 @@ gcc -I ../main ../test/dump_config.c ../main/config.c ../main/input_core.c ../ma
 node test.mjs "$out/fw_config.bin"
 node i18n.test.mjs
 port=${PORT:-8765}; python3 -m http.server "$port" >/dev/null 2>&1 & srv=$!; trap 'kill $srv' EXIT; sleep 1
-google-chrome --headless=new --disable-gpu --no-sandbox --virtual-time-budget=40000 --dump-dom "http://localhost:$port/uitest.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed 's/<[^>]*>//g'
+google-chrome --headless=new --disable-gpu --no-sandbox --virtual-time-budget=90000 --dump-dom "http://localhost:$port/uitest.html" 2>/dev/null | sed -n '/<pre id="out">/,/<\/pre>/p' | sed 's/<[^>]*>//g'
