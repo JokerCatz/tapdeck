@@ -35,6 +35,7 @@ static uint8_t s_len[NRPT];   // report lengths of the active mode
 static bool s_xb;             // XInput mode
 static QueueHandle_t s_q;
 static uint8_t s_own_addr_type;
+static char s_base_name[20];
 static volatile bool s_resync, s_log;
 
 enum { K_INFO, K_MAP, K_CTRL, K_PROTO, K_MFR, K_MODEL, K_FW, K_PNP };
@@ -209,7 +210,13 @@ static void on_sync(void)
     f.uuids128 = &tdk_cfg_svc_uuid; f.num_uuids128 = 1; f.uuids128_is_complete = 1;   // lets the config page filter the device chooser
     ble_gap_adv_set_fields(&f);
     struct ble_hs_adv_fields r = { 0 };
-    const char *name = ble_svc_gap_device_name();
+    // Advertised name = configured name + "-" + last two bytes of the MAC, so several boards never look alike, even once renamed.
+    uint8_t mac[6] = { 0 };
+    ble_hs_id_copy_addr(BLE_ADDR_PUBLIC, mac, NULL);
+    static char full[32];
+    snprintf(full, sizeof full, "%s-%02X%02X", s_base_name, mac[1], mac[0]);
+    ble_svc_gap_device_name_set(full);
+    const char *name = full;
     r.name = (const uint8_t *)name; r.name_len = (uint8_t)strlen(name); r.name_is_complete = 1;
     ble_gap_adv_rsp_set_fields(&r);
     adv_start();
@@ -268,6 +275,7 @@ int tdk_ble_start(const char *name, int xinput)
     ble_svc_gatt_init();
     const struct ble_gatt_svc_def *svcs = s_xb ? s_svcs_xb : s_svcs;
     if (ble_gatts_count_cfg(svcs) != 0 || ble_gatts_add_svcs(svcs) != 0) return -2;
+    strlcpy(s_base_name, name, sizeof s_base_name);
     ble_svc_gap_device_name_set(name);
     ble_svc_gap_device_appearance_set(s_xb ? 0x03C4 : 0x03C0);
     ble_store_config_init();

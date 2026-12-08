@@ -39,11 +39,25 @@ export function emptyConfig() {
   };
 }
 
+// Older saved configs: MIGRATIONS[v] turns a blob of version v into version v + 1 (bytes in, bytes out, CRC and size fixed up by the step).
+// Empty today: version 2 is the first released one. A format change adds its step here and bumps CFG_VERSION.
+export const CFG_VERSION = 2;
+export const MIGRATIONS = {};
+export function migrateConfig(b) {
+  while (b.length > 2 && b[2] < CFG_VERSION) {
+    const step = MIGRATIONS[b[2]];
+    if (!step) throw new Error(`config version ${b[2]} is too old to open`);
+    b = step(b);
+  }
+  return b;
+}
+
 export function decodeConfig(b) {
+  b = migrateConfig(b);
   if (b.length !== CFG_SIZE) throw new Error(`config must be ${CFG_SIZE} bytes, got ${b.length}`);
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   if (v.getUint16(0, true) !== 0x4B54) throw new Error('not a tapdeck config (bad magic)');
-  if (b[2] !== 2) throw new Error(`unsupported config version ${b[2]}`);
+  if (b[2] !== CFG_VERSION) throw new Error(`unsupported config version ${b[2]}`);
   if (v.getUint16(4, true) !== CFG_SIZE) throw new Error('bad size field');
   if (v.getUint32(6, true) !== crc32(b.subarray(10))) throw new Error('CRC mismatch (file damaged)');
   const c = emptyConfig();

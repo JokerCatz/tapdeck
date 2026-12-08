@@ -194,6 +194,7 @@ function setRole(i, role) {
   if (role === ROLE.ENC_A) {
     const j = p.findIndex((q, k) => k !== i && q.role === ROLE.UNUSED && !(flags(k) & 6));   // first free pin that is not the LED or BOOT
     if (j < 0) { p[i].role = ROLE.UNUSED; say(t('pin.noFreePin'), 'err'); return; }
+    p[i].pull = +$('pull').value; p[i].invert = 0;   // same default as a button: follows the wiring choice
     pairEncoder(i, j);
   }
   if (role === ROLE.BUTTON) setWiring(p[i], +$('pull').value === 2 ? 'vcc' : 'gnd');
