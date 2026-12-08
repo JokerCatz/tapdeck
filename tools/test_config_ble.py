@@ -32,11 +32,20 @@ async def reconnect(addr, tries=20):
 async def main(addr, serial):
     async with Tapdeck(addr) as t:
         inf = await t.info()
-        check(inf["proto"] == 1 and inf["size"] == CFG_SIZE and inf["npins"] == NPINS and inf["nlayers"] == NLAYERS and inf["nsrc"] == NSRC, f"INFO {inf['fw']} mtu={inf['mtu']}")
-        check([p[0] for p in inf["pins"]] == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21], "pin table gpio numbers")
-        check([p[1] for p in inf["pins"]] == [0, 1, 2, 3, 4, -1, -1, -1, -1, -1, -1, -1, -1], "ADC channels on GPIO0-4 only")
+        G = geom(inf["npins"]); NSRC = G["nsrc"]; OFF_KEYMAP = G["keymap"]; OFF_LAYOUT = G["layout"]
+        CHIPS = {  # chip id: (name, gpio table, adc channel count, boot gpio, led type, led gpio)
+            5: ("ESP32-C3", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21], 5, 9, 1, 8),
+            9: ("ESP32-S3", list(range(0, 19)) + [21] + list(range(38, 49)), 10, 0, 0, 0xFF),
+            0: ("ESP32", [0, 2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33, 34, 35, 36, 39], 8, 0, 0, 0xFF),
+        }
+        name, gpios, nadc, bootg, ledt, ledg = CHIPS[inf["chip"]]
+        print("chip:", name)
+        check(inf["proto"] == 1 and inf["nlayers"] == NLAYERS and inf["nsrc"] == NSRC, f"INFO {inf['fw']} mtu={inf['mtu']}")
+        check([p[0] for p in inf["pins"]] == gpios, "pin table gpio numbers")
+        check(inf["nadc"] == nadc and all(p[1] < nadc for p in inf["pins"]), "ADC channels fit the chip's ADC1")
         cfg = await t.read_config()
-        check(len(cfg) == CFG_SIZE and struct.unpack_from("<HBBH", cfg) == (0x4B54, 2, 0, CFG_SIZE), "config header")
+        check(len(cfg) == inf["size"] and struct.unpack_from("<HBBH", cfg) == (0x4B54, 6, inf["chip"], inf["size"]) and inf["size"] == G["size"], f"config header (version 6, chip {name}, {inf['size']} bytes)")
+        check(cfg[11] == bootg and cfg[12] == ledt and cfg[13] == ledg, "BOOT / LED defaults of the chip")
         check(struct.unpack_from("<I", cfg, OFF_CRC)[0] == zlib.crc32(bytes(cfg[10:])) & 0xFFFFFFFF, "stored CRC matches")
         orig = bytes(cfg)
 
@@ -71,8 +80,9 @@ async def main(addr, serial):
         check(len(frames) >= 10, f"live frames at ~20 Hz ({len(frames)} in 1.5 s)")
         if frames:
             f = frames[-1]
-            check(f["levels"] & (1 << 9), f"BOOT (pin 9) reads high, levels={f['levels']:013b}")
-            check(all(0 <= a <= 4095 for a in f["adc"]) and f["layers"] == 1, f"adc in range {f['adc']}, layer mask {f['layers']}")
+            ix = gpios.index(bootg)
+            check(f["levels"] >> ix & 1, f"monitor reads the BOOT pin too (idle high with the pull-up): levels={f['levels']:b}")
+            check(len(f["adc"]) == nadc and all(0 <= a <= 4095 for a in f["adc"]) and f["layers"] == 1, f"adc in range {f['adc']}, layer mask {f['layers']}")
         await t.monitor(False)
 
         if serial:
@@ -81,6 +91,23 @@ async def main(addr, serial):
             out = subprocess.run([py, os.path.join(os.path.dirname(__file__), "serial_log.py"), serial, "6", "config:"], capture_output=True, text=True).stdout
             check('device name "bench1"' in out, f"config survived a reboot (boot message: {out.strip()[-60:]})")
             t = await reconnect(addr)
+        # key matrix: 2 rows x 2 columns on four free pins; accepted, scanned (nothing pressed), and a bad numbering is refused
+        free = [i for i, p in enumerate(inf["pins"]) if not p[2] & 3 and p[0] not in (bootg, ledg)][:4]
+        mx = bytearray(orig)
+        for k, pi in enumerate(free):
+            o = G["pins"] + 15 * pi
+            mx[o] = 5 if k < 2 else 6; mx[o + 1] = 0; mx[o + 2] = 0; mx[o + 3] = 5; mx[o + 4] = k % 2; mx[o + 5] = 1
+        mx[34] = 0; mx[35] = 5
+        finalize(mx)
+        st, msg = await t.write_config(mx)
+        check(st == 0, f"matrix 2 x 2 accepted (status {st} {msg})")
+        await t.monitor(True, 1); await asyncio.sleep(0.5)
+        fr = parse_live(await asyncio.wait_for(t.live.get(), 1))
+        check(fr["matrix"] == 0, f"matrix scanning, nothing pressed (matrix bits {fr['matrix']:x}, levels {fr['levels']:b})")
+        await t.monitor(False)
+        gap = bytearray(mx); gap[G["pins"] + 15 * free[1] + 4] = 5; finalize(gap)   # row numbers 0 and 5
+        st, msg = await t.write_config(gap)
+        check(st == 2 and "matrix" in msg, f"a gap in the row numbers is refused ({st}: {msg})")
         st, msg = await t.write_config(orig)
         check(st == 0 and bytes(await t.read_config()) == orig, "original config restored")
         await t.__aexit__()

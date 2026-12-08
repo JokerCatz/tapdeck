@@ -1,0 +1,311 @@
+{
+ "id": "s3-supermini",
+ "chip": "esp32s3",
+ "name": "ESP32-S3 Super Mini (generic, ESP32-S3FH4R2)",
+ "vendor": "Generic / TENSTAR / AliExpress clones (no official vendor)",
+ "module": "ESP32-S3FH4R2 SoC (4MB flash + 2MB quad PSRAM in package), PCB antenna",
+ "flash_mb": 4,
+ "psram": "quad",
+ "variants_note": "'Super Mini' is a generic name; most units use ESP32-S3FH4R2 (4MB flash, 2MB quad PSRAM), 23.5x18mm, USB-C native USB, LiPo charger with B+/B- pads. Other clones may differ (check chip marking). Quad PSRAM is disabled by default in Arduino; enable QSPI PSRAM. Flash/PSRAM GPIO26-32 are in-package and not broken out.",
+ "pins": [
+  {
+   "gpio": 1,
+   "silk": "IO1",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH0"
+  },
+  {
+   "gpio": 2,
+   "silk": "IO2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH1"
+  },
+  {
+   "gpio": 3,
+   "silk": "IO3",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (JTAG source; only matters if eFuse set); ADC1_CH2"
+  },
+  {
+   "gpio": 4,
+   "silk": "IO4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH3"
+  },
+  {
+   "gpio": 5,
+   "silk": "IO5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4"
+  },
+  {
+   "gpio": 6,
+   "silk": "IO6",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH5"
+  },
+  {
+   "gpio": 7,
+   "silk": "IO7",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH6"
+  },
+  {
+   "gpio": 8,
+   "silk": "IO8",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH7"
+  },
+  {
+   "gpio": 9,
+   "silk": "IO9",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH8"
+  },
+  {
+   "gpio": 10,
+   "silk": "IO10",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH9"
+  },
+  {
+   "gpio": 11,
+   "silk": "IO11",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0"
+  },
+  {
+   "gpio": 12,
+   "silk": "IO12",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH1"
+  },
+  {
+   "gpio": 13,
+   "silk": "IO13",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH2"
+  },
+  {
+   "gpio": 14,
+   "silk": "IO14",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH3"
+  },
+  {
+   "gpio": 15,
+   "silk": "IO15",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH4"
+  },
+  {
+   "gpio": 16,
+   "silk": "IO16",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH5"
+  },
+  {
+   "gpio": 17,
+   "silk": "IO17",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH6"
+  },
+  {
+   "gpio": 18,
+   "silk": "IO18",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH7"
+  },
+  {
+   "gpio": 21,
+   "silk": "IO21",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 33,
+   "silk": "IO33",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "free on FH4R2 (quad PSRAM in-package uses GPIO26-32 internally); must be avoided on octal-PSRAM chips; often back-side pads"
+  },
+  {
+   "gpio": 34,
+   "silk": "IO34",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "free on FH4R2 (quad PSRAM in-package uses GPIO26-32 internally); must be avoided on octal-PSRAM chips; often back-side pads"
+  },
+  {
+   "gpio": 35,
+   "silk": "IO35",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "free on FH4R2 (quad PSRAM in-package uses GPIO26-32 internally); must be avoided on octal-PSRAM chips; often back-side pads"
+  },
+  {
+   "gpio": 36,
+   "silk": "IO36",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "free on FH4R2 (quad PSRAM in-package uses GPIO26-32 internally); must be avoided on octal-PSRAM chips; often back-side pads"
+  },
+  {
+   "gpio": 37,
+   "silk": "IO37",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "free on FH4R2 (quad PSRAM in-package uses GPIO26-32 internally); must be avoided on octal-PSRAM chips; often back-side pads"
+  },
+  {
+   "gpio": 38,
+   "silk": "IO38",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "free on FH4R2 (quad PSRAM in-package uses GPIO26-32 internally); must be avoided on octal-PSRAM chips; often back-side pads"
+  },
+  {
+   "gpio": 39,
+   "silk": "IO39",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "JTAG default pins, free GPIO if JTAG unused; often back-side pads"
+  },
+  {
+   "gpio": 40,
+   "silk": "IO40",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "JTAG default pins, free GPIO if JTAG unused; often back-side pads"
+  },
+  {
+   "gpio": 41,
+   "silk": "IO41",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "JTAG default pins, free GPIO if JTAG unused; often back-side pads"
+  },
+  {
+   "gpio": 42,
+   "silk": "IO42",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "JTAG default pins, free GPIO if JTAG unused; often back-side pads"
+  },
+  {
+   "gpio": 43,
+   "silk": "TX",
+   "on_header": true,
+   "wired_to": "other",
+   "note": "UART0 (no UART bridge on this board; native USB only)"
+  },
+  {
+   "gpio": 44,
+   "silk": "RX",
+   "on_header": true,
+   "wired_to": "other",
+   "note": "UART0 (no UART bridge on this board; native USB only)"
+  },
+  {
+   "gpio": 45,
+   "silk": "IO45",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (VDD_SPI voltage, must be low at reset for 3.3V flash)"
+  },
+  {
+   "gpio": 46,
+   "silk": "IO46",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (ROM print/boot mode), input-only effectively"
+  },
+  {
+   "gpio": 47,
+   "silk": "IO47",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 48,
+   "silk": "IO48",
+   "on_header": true,
+   "wired_to": "rgb",
+   "note": "onboard WS2812 data (per espboards/esp32.co.uk/ESPHome); espboards also mentions a red power LED on GPIO48 - unclear"
+  },
+  {
+   "gpio": 0,
+   "silk": "BOOT",
+   "on_header": false,
+   "wired_to": "button",
+   "note": "BOOT button (not on header per sources; GPIO0 per esp32.co.uk)"
+  },
+  {
+   "gpio": 19,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D- to USB-C, not on header"
+  },
+  {
+   "gpio": 20,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D+ to USB-C, not on header"
+  }
+ ],
+ "led": {
+  "type": "ws2812",
+  "gpio": 48,
+  "active_low": false
+ },
+ "buttons": [
+  {
+   "gpio": 0,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "native",
+ "sources": [
+  "https://espboards.dev/esp32/esp32-s3-super-mini/ (35 GPIOs, FH4R2, back pads list, native USB, LED GPIO48)",
+  "https://esp32.co.uk/esp32-s3-supermini-pinout-safe-gpios-usb-psram/ (silk->GPIO table, GPIO0 BOOT, GPIO19/20 USB, LED GPIO48 WS2812)",
+  "https://devices.esphome.io/devices/TENSTAR-ROBOT-ESP32-S3-SuperMini/ (WS2812B on GPIO48, quad PSRAM, GRB)",
+  "https://github.com/eakse/ESP32S3_SUPERMINI_PINOUT (not readable, content not confirmed)"
+ ],
+ "confidence": "medium (one unit tested; clones vary)",
+ "conflicts": "No vendor schematic found. Which GPIOs are on the two 2.54mm side headers vs back-side solder pads is NOT clearly established: espboards says 35 GPIOs on a 38-pin header yet lists back pads GPIO14-18,21,33-42,45-48; esp32.co.uk silk table lists IO1-18, IO21, IO33-48 as header; all are marked on_header true here but verify against your board. The LED: espboards says both a 'red power LED' and WS2812 on GPIO48; ESPHome/esp32.co.uk say WS2812 only; polarity not stated (WS2812 has none). Some clones are reported with a plain LED on other pins (GPIO1 blink example on espboards). BOOT GPIO0 stated by only one source (esp32.co.uk); espboards gives no GPIO. Treat GPIO47/48 as 3.3V GPIO only on the FH4R2 board.",
+ "verified_on_hardware": {
+  "date": "2026-12-08",
+  "board": "ESP32-S3FH4R2 (QFN56 rev v0.2), 4 MB flash, 2 MB quad PSRAM, USB-Serial/JTAG",
+  "findings": [
+   "BOOT = GPIO0 (reads 0 while pressed)",
+   "GPIO48 carries BOTH a WS2812 (works: green, white, blue, black seen) and a plain red LED in parallel (lit while the pin is held high; glows while WS2812 data is sent)",
+   "a first, careless test (one frame per colour with the channel rebuilt each time; later 25 repeats) only showed the red LED and wrongly concluded there was no WS2812; sending 3 frames then holding the pin LOW works",
+   "separate red power LED: always on, not controllable",
+   "blue LED = battery charger status, blinks like a heartbeat with no battery, not controllable",
+   "GPIO48 read back high with both pull-up and pull-down in the pin scan (something is wired to it)",
+   "all other scanned GPIOs 1-18, 21, 38-47 followed pull-up and pull-down (free)"
+  ]
+ }
+}

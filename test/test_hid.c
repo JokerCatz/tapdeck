@@ -49,6 +49,15 @@ static void t_mouse_consumer(void)
     tdk_hid_release(&h, A(TDK_ACT_CONSUMER, 0xE9)); assert(n == 6);          // not the current one: nothing sent
     tdk_hid_release(&h, A(TDK_ACT_CONSUMER, 0x1CD)); assert(out[n - 1].d[0] == 0 && out[n - 1].d[1] == 0);
 }
+static void t_mouse_move(void)
+{
+    start();
+    tdk_hid_mouse_move(&h, 5, -3, 0, 0); assert(n == 1 && out[0].id == TDK_RPT_MOUSE && out[0].d[1] == 5 && out[0].d[2] == 0xFD && out[0].d[3] == 0);
+    tdk_hid_press(&h, A(TDK_ACT_MOUSE_BTN, 1)); tdk_hid_mouse_move(&h, 0, 0, 2, 1); assert(out[n - 1].d[0] == 1 && out[n - 1].d[3] == 2 && out[n - 1].d[4] == 1);   // buttons stay down
+    n = 0; tdk_hid_mouse_move(&h, 300, 0, 0, 0); assert(n == 3 && out[0].d[1] == 127 && out[1].d[1] == 127 && out[2].d[1] == 46);   // big steps are split
+    n = 0; tdk_hid_mouse_move(&h, 0, 0, 0, 0); assert(n == 0);
+    start(); tdk_hid_set_mode(&h, 1); tdk_hid_mouse_move(&h, 5, 5, 0, 0); assert(n == 0);   // not in XInput mode
+}
 static int16_t ax(const rpt_t *r, int k) { return (int16_t)(r->d[5 + 2 * k] | (r->d[6 + 2 * k] << 8)); }
 static void t_gamepad(void)
 {
@@ -141,7 +150,7 @@ static void t_xbox(void)
 int main(void)
 {
     t_xbox();
-    t_keyboard(); t_mouse_consumer(); t_gamepad(); t_resend_reset(); t_descriptor();
+    t_keyboard(); t_mouse_consumer(); t_mouse_move(); t_gamepad(); t_resend_reset(); t_descriptor();
     puts("hid_state: all tests passed");
     return 0;
 }

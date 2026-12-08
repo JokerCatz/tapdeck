@@ -14,4 +14,4 @@ void tdk_cfg_on_disconnect(uint16_t conn);
 bool tdk_cfg_session_active(void);                           // a config page is connected with notifications on: HID is paused
 bool tdk_cfg_monitor_active(void);
 bool tdk_cfg_take_pending(tdk_config_t *out);                // a committed config the main loop must apply (true once)
-void tdk_cfg_send_live(uint16_t levels, uint16_t pressed, uint8_t layers, const uint16_t adc[5]);
+void tdk_cfg_send_live(uint32_t levels, uint32_t pressed, uint8_t layers, const uint16_t adc[TDK_NADC], uint64_t mx);

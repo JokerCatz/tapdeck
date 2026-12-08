@@ -1,0 +1,2 @@
+# classic ESP32: the console stays on the UART (the bridge chip on the board); BLE only, no Classic Bluetooth
+CONFIG_BTDM_CTRL_MODE_BLE_ONLY=y

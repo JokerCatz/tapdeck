@@ -9,11 +9,25 @@ from bleak import BleakClient
 SVC = "7e4f0001-9b2a-4c3d-8e1f-746170646563"
 CMD = "7e4f0002-9b2a-4c3d-8e1f-746170646563"
 EVT = "7e4f0003-9b2a-4c3d-8e1f-746170646563"
-OP = dict(INFO=1, READ=2, WBEGIN=3, WCHUNK=4, WCOMMIT=5, MONITOR=6, FACTORY=7, REBOOT=8, FORGET=9, OBEGIN=10, OCHUNK=11, OEND=12, OABORT=13)
-CFG_SIZE = 972
+OP = dict(INFO=1, READ=2, WBEGIN=3, WCHUNK=4, WCOMMIT=5, MONITOR=6, FACTORY=7, REBOOT=8, FORGET=9, OBEGIN=10, OCHUNK=11, OEND=12, OABORT=13, LEDTEST=14)
 # blob offsets (docs/config-format.md)
-OFF_CRC, OFF_MODE, OFF_NAME, OFF_PINS, OFF_KEYMAP, OFF_ANALOG, OFF_LAYOUT = 6, 10, 14, 34, 229, 697, 827
-NPINS, NLAYERS, NSRC = 13, 4, 39
+OFF_CRC, OFF_MODE, OFF_NAME = 6, 10, 14
+NLAYERS = 4
+
+
+def geom(npins):
+    """Offsets that depend on the chip's pin count (config v6): 36 header bytes, pins 15 bytes each, 5 planes x NSRC sources x 3 bytes
+    (NSRC = 3 per pin + 64 matrix keys), analog 10 bytes per pin, layout 2 + 2 per button, text, long presses per button."""
+    nsrc, nbtn = 3 * npins + 64, npins + 64
+    pins = 36
+    keymap = pins + 15 * npins
+    analog = keymap + 5 * nsrc * 3
+    layout = analog + 10 * npins
+    text = layout + 2 + 2 * nbtn
+    hold = text + 256
+    hold_ms = hold + 5 * nbtn * 3
+    analog2 = hold_ms + nbtn
+    return dict(nsrc=nsrc, pins=pins, keymap=keymap, analog=analog, layout=layout, text=text, hold=hold, hold_ms=hold_ms, analog2=analog2, size=analog2 + 9 * npins)
 
 
 def finalize(blob: bytearray) -> bytearray:
@@ -63,12 +77,18 @@ class Tapdeck:
         pins = [struct.unpack_from("<BbB", d, 9 + fwlen + 3 * i) for i in range(npins)]
         o = 9 + fwlen + 3 * npins
         ota_max = struct.unpack_from("<I", d, o)[0] if len(d) >= o + 4 else 0
-        return dict(proto=proto, size=size, npins=npins, nlayers=nl, nsrc=nsrc, mtu=mtu, fw=fw, pins=pins, ota_max=ota_max)
+        chip, nadc = (struct.unpack_from("<HB", d, o + 4) if len(d) >= o + 7 else (0, 5))
+        self.size = size
+        return dict(proto=proto, size=size, npins=npins, nlayers=nl, nsrc=nsrc, mtu=mtu, fw=fw, pins=pins, ota_max=ota_max, chip=chip, nadc=nadc)
+
+    async def led_test(self, mode, gpio, a=0, r=0, g=0, b=0, ms=1000):
+        st, _ = await self.request(OP["LEDTEST"], struct.pack("<BBBBBBH", mode, gpio, a, r, g, b, ms))
+        return st
 
     async def read_config(self, chunk=180):
         out = bytearray()
-        while len(out) < CFG_SIZE:
-            n = min(chunk, CFG_SIZE - len(out))
+        while len(out) < self.size:
+            n = min(chunk, self.size - len(out))
             st, d = await self.request(OP["READ"], struct.pack("<HB", len(out), n))
             assert st == 0, st
             out += d
@@ -132,8 +152,9 @@ class Tapdeck:
 
 
 def parse_live(f):
-    levels, pressed, layers = struct.unpack_from("<HHB", f, 2)
-    return dict(levels=levels, pressed=pressed, layers=layers, adc=list(struct.unpack_from("<5H", f, 7)))
+    levels, pressed, layers = struct.unpack_from("<IIB", f, 2)
+    n = (len(f) - 19) // 2
+    return dict(levels=levels, pressed=pressed, layers=layers, adc=list(struct.unpack_from("<%dH" % n, f, 11)), matrix=struct.unpack_from("<Q", f, 11 + 2 * n)[0])
 
 
 async def main():

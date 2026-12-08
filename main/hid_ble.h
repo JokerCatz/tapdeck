@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+void tdk_ble_set_slot(int slot);                             // host slot 0..2, before tdk_ble_start
 int tdk_ble_start(const char *device_name, int xinput);      // starts the host and advertising; 0 on success. xinput = 1: Xbox-style gamepad only (own address and identity)
 void tdk_ble_send(uint8_t report_id, const uint8_t *data, uint8_t len);   // queue one report snapshot (non-blocking, drops when full)
 int tdk_ble_subscribers(void);                               // number of (connection, report) notification subscriptions

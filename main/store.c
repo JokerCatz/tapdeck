@@ -48,8 +48,28 @@ int tdk_store_reset(void)
 {
     nvs_handle_t h;
     if (nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return -2;
+    nvs_erase_key(h, "host");
     esp_err_t e = nvs_erase_key(h, KEY);
     if (e == ESP_OK || e == ESP_ERR_NVS_NOT_FOUND) e = nvs_commit(h);
+    nvs_close(h);
+    return e == ESP_OK ? 0 : -2;
+}
+
+int tdk_store_host(void)
+{
+    nvs_handle_t h; uint8_t v = 0;
+    if (nvs_open(NS, NVS_READONLY, &h) != ESP_OK) return 0;
+    if (nvs_get_u8(h, "host", &v) != ESP_OK || v >= TDK_NHOSTS) v = 0;
+    nvs_close(h);
+    return v;
+}
+
+int tdk_store_set_host(int slot)
+{
+    nvs_handle_t h;
+    if (slot < 0 || slot >= TDK_NHOSTS || nvs_open(NS, NVS_READWRITE, &h) != ESP_OK) return -2;
+    esp_err_t e = nvs_set_u8(h, "host", (uint8_t)slot);
+    if (e == ESP_OK) e = nvs_commit(h);
     nvs_close(h);
     return e == ESP_OK ? 0 : -2;
 }

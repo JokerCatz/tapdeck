@@ -1,0 +1,242 @@
+{
+ "id": "s3-zero",
+ "chip": "esp32s3",
+ "name": "Waveshare ESP32-S3-Zero",
+ "vendor": "Waveshare",
+ "module": "ESP32-S3FH4R2 (4MB flash + 2MB quad PSRAM stacked), ceramic antenna",
+ "flash_mb": 4,
+ "psram": "quad",
+ "variants_note": "Standard board is ESP32-S3FH4R2 (4MB/2MB quad). An N8R8 (8MB flash, 8MB octal) variant is mentioned by deepbluembedded; there GPIO33-37 are reserved. The standard board does not expose GPIO33-37, 46, 47, 48. In-package flash/PSRAM uses GPIO26-32 internally. on_header=true only for the 15 edge-header GPIOs; GPIO14-16 are front pads and GPIO17,18,38-42,45 are bottom pads. No USB-UART chip; USB-C native only (hold BOOT before plugging in).",
+ "pins": [
+  {
+   "gpio": 43,
+   "silk": "TX",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "UART0 (native USB board, no bridge; free to reuse as GPIO but keep for serial recovery)"
+  },
+  {
+   "gpio": 44,
+   "silk": "RX",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "UART0 (native USB board, no bridge; free to reuse as GPIO but keep for serial recovery)"
+  },
+  {
+   "gpio": 13,
+   "silk": "13",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH2"
+  },
+  {
+   "gpio": 12,
+   "silk": "12",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH1"
+  },
+  {
+   "gpio": 11,
+   "silk": "11",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0"
+  },
+  {
+   "gpio": 10,
+   "silk": "10",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH9"
+  },
+  {
+   "gpio": 9,
+   "silk": "9",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH8"
+  },
+  {
+   "gpio": 8,
+   "silk": "8",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH7"
+  },
+  {
+   "gpio": 7,
+   "silk": "7",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH6"
+  },
+  {
+   "gpio": 6,
+   "silk": "6",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH5"
+  },
+  {
+   "gpio": 5,
+   "silk": "5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4"
+  },
+  {
+   "gpio": 4,
+   "silk": "4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH3"
+  },
+  {
+   "gpio": 3,
+   "silk": "3",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (JTAG source; only matters if eFuse set); ADC1_CH2"
+  },
+  {
+   "gpio": 2,
+   "silk": "2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH1"
+  },
+  {
+   "gpio": 1,
+   "silk": "1",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH0"
+  },
+  {
+   "gpio": 14,
+   "silk": "14",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "ADC2_CH3; front-side pad (not on the 2.54mm header row)"
+  },
+  {
+   "gpio": 15,
+   "silk": "15",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "ADC2_CH4; front-side pad (not on the 2.54mm header row)"
+  },
+  {
+   "gpio": 16,
+   "silk": "16",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "ADC2_CH5; front-side pad (not on the 2.54mm header row)"
+  },
+  {
+   "gpio": 17,
+   "silk": "17",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "ADC2_CH6; bottom/back pad (castellated/solder pad), not on header"
+  },
+  {
+   "gpio": 18,
+   "silk": "18",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "ADC2_CH7; bottom/back pad (castellated/solder pad), not on header"
+  },
+  {
+   "gpio": 38,
+   "silk": "38",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "bottom/back pad (castellated/solder pad), not on header"
+  },
+  {
+   "gpio": 39,
+   "silk": "39",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "bottom/back pad (castellated/solder pad), not on header"
+  },
+  {
+   "gpio": 40,
+   "silk": "40",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "bottom/back pad (castellated/solder pad), not on header"
+  },
+  {
+   "gpio": 41,
+   "silk": "41",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "bottom/back pad (castellated/solder pad), not on header"
+  },
+  {
+   "gpio": 42,
+   "silk": "42",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "bottom/back pad (castellated/solder pad), not on header"
+  },
+  {
+   "gpio": 45,
+   "silk": "45",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "strapping (VDD_SPI voltage, must be low at reset for 3.3V flash); bottom/back pad (castellated/solder pad), not on header; weak pull-down needed low at reset"
+  },
+  {
+   "gpio": 21,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "rgb",
+   "note": "WS2812 RGB LED data, not broken out"
+  },
+  {
+   "gpio": 0,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "button",
+   "note": "BOOT button (hold while plugging USB-C to enter download mode); not broken out on listed sources"
+  },
+  {
+   "gpio": 19,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D- to USB-C, not on any pad"
+  },
+  {
+   "gpio": 20,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D+ to USB-C, not on any pad"
+  }
+ ],
+ "led": {
+  "type": "ws2812",
+  "gpio": 21,
+  "active_low": false
+ },
+ "buttons": [
+  {
+   "gpio": 0,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "native",
+ "sources": [
+  "https://docs.waveshare.com/ESP32-S3-Zero (WS2812 GPIO21, BOOT GPIO0, 4MB/2MB, no UART chip, GPIO33-37 not exposed, 24 GPIOs)",
+  "https://deepbluembedded.com/waveshare-esp32-s3-zero-pinout-datasheet-schematic/ (per-side pin lists: 15 edge + 3 front + 8 bottom)",
+  "https://mischianti.org/waveshare-esp32-s3-zero-high-resolution-datasheet-pinout-and-specs/ (GPIO21 WS2812, BOOT GPIO0, 19 exposed per table, text conflicts)",
+  "https://raw.githubusercontent.com/espressif/arduino-esp32/master/variants/waveshare_esp32_s3_zero/pins_arduino.h (RGB on 21; D-pin map)"
+ ],
+ "confidence": "medium",
+ "conflicts": "Waveshare says 24 GPIOs broken out; deepbluembedded counts 26; mischianti table says 19 exposed. The per-pad list comes from a single third-party page reading the pinout image (Waveshare wiki text has no list); schematic PDF not read. The Arduino variant file maps D9-D16 to GPIO40,39,38,37,36,35,34,33 and SPI to 34-37, contradicting 'GPIO33-37 not exposed' - ignore that variant. GPIO45 on a bottom pad is a strapping pin (VDD_SPI), avoid."
+}

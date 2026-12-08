@@ -10,14 +10,17 @@ static void send_kb(tdk_hid_t *h)
     h->emit(h->ctx, TDK_RPT_KB, r, sizeof r);
 }
 
-static void send_mouse(tdk_hid_t *h, int wheel, int pan)
+static void send_mouse_xy(tdk_hid_t *h, int x, int y, int wheel, int pan)
 {
     uint8_t r[5] = { 0 };
     for (int i = 0; i < 5; i++) if (h->btn_cnt[i]) r[0] |= (uint8_t)(1u << i);
+    r[1] = (uint8_t)(int8_t)x;
+    r[2] = (uint8_t)(int8_t)y;
     r[3] = (uint8_t)(int8_t)wheel;
     r[4] = (uint8_t)(int8_t)pan;
     h->emit(h->ctx, TDK_RPT_MOUSE, r, sizeof r);
 }
+static void send_mouse(tdk_hid_t *h, int wheel, int pan) { send_mouse_xy(h, 0, 0, wheel, pan); }
 
 static void send_consumer(tdk_hid_t *h)
 {
@@ -199,4 +202,15 @@ void tdk_hid_reset(tdk_hid_t *h)
     tdk_hid_init(h, e, c);
     h->xbox = x;
     tdk_hid_resend_all(h);
+}
+
+void tdk_hid_mouse_move(tdk_hid_t *h, int dx, int dy, int wheel, int pan)
+{
+    if (h->xbox) return;
+    while (dx || dy || wheel || pan) {   // one report carries -127..127 of each; send more than one for a bigger step
+        int cx = dx > 127 ? 127 : dx < -127 ? -127 : dx, cy = dy > 127 ? 127 : dy < -127 ? -127 : dy;
+        int cw = wheel > 127 ? 127 : wheel < -127 ? -127 : wheel, cp = pan > 127 ? 127 : pan < -127 ? -127 : pan;
+        send_mouse_xy(h, cx, cy, cw, cp);
+        dx -= cx; dy -= cy; wheel -= cw; pan -= cp;
+    }
 }

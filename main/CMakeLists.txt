@@ -1,4 +1,4 @@
-idf_component_register(SRCS "main.c" "input_core.c" "input_hw.c" "pins.c" "config.c" "mapper.c" "store.c" "hid_state.c" "hid_ble.c" "cfg_ble.c" "proto.c" "ota_hw.c" INCLUDE_DIRS "." REQUIRES esp_driver_gpio esp_adc nvs_flash esp_system esp_timer app_update bt)
+idf_component_register(SRCS "main.c" "input_core.c" "input_hw.c" "pins.c" "config.c" "mapper.c" "led.c" "typer.c" "analog_out.c" "store.c" "hid_state.c" "hid_ble.c" "cfg_ble.c" "proto.c" "ota_hw.c" INCLUDE_DIRS "." REQUIRES esp_driver_gpio esp_driver_rmt esp_adc nvs_flash esp_system esp_timer app_update bt)
 # bench self-test of the input path (drives its own pins): -DTDK_SELFTEST=1 via TAPDECK_CFLAGS
 if(DEFINED ENV{TDK_SELFTEST})
     target_compile_definitions(${COMPONENT_LIB} PRIVATE TDK_SELFTEST=1)

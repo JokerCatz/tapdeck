@@ -3,6 +3,8 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_timer.h"
+#include "led.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -93,10 +95,10 @@ static void notify(const uint8_t *d, size_t n)
     }
 }
 
-void tdk_cfg_send_live(uint16_t levels, uint16_t pressed, uint8_t layers, const uint16_t adc[5])
+void tdk_cfg_send_live(uint32_t levels, uint32_t pressed, uint8_t layers, const uint16_t adc[TDK_NADC], uint64_t mx)
 {
-    uint8_t f[17];
-    notify(f, tdk_proto_live(f, levels, pressed, layers, adc));
+    uint8_t f[19 + 2 * TDK_NADC];
+    notify(f, tdk_proto_live(f, levels, pressed, layers, adc, mx));
 }
 
 static int env_commit(void *ctx, const tdk_config_t *c)
@@ -109,6 +111,15 @@ static int env_commit(void *ctx, const tdk_config_t *c)
 }
 static void env_monitor(void *ctx, int on, int pull) { (void)ctx; s_mon = on; tdk_hw_monitor(on, (uint8_t)pull); }
 static void env_forget(void *ctx) { (void)ctx; tdk_ble_clear_bonds(); }
+static int env_led_test(void *ctx, uint8_t mode, uint8_t gpio, uint8_t a, uint8_t r, uint8_t g, uint8_t b, uint16_t dur)
+{
+    (void)ctx;
+    if (mode == 0) return tdk_led_test(0, 0, 0, 0, 0, 0, 0, esp_timer_get_time() / 1000);
+    int ix = tdk_pin_index(gpio);
+    if (ix < 0 || s_p.cur.pins[ix].role != TDK_ROLE_UNUSED) return -1;   // only a pin that is free (not a key) and that the chip offers
+    if (mode == 1 && (tdk_pin_info[ix].flags & TDK_PINF_INPUT_ONLY)) return -1;
+    return tdk_led_test(mode, gpio, a, r, g, b, dur, esp_timer_get_time() / 1000);
+}
 
 static void cfg_task(void *arg)
 {
@@ -133,7 +144,7 @@ static void cfg_task(void *arg)
 
 void tdk_cfg_init(const tdk_config_t *cur)
 {
-    tdk_proto_init(&s_p, (tdk_proto_env_t){ env_commit, env_monitor, env_forget, NULL, tdk_ota_begin, tdk_ota_write, tdk_ota_end, tdk_ota_abort, tdk_ota_max() }, cur);
+    tdk_proto_init(&s_p, (tdk_proto_env_t){ env_commit, env_monitor, env_forget, NULL, tdk_ota_begin, tdk_ota_write, tdk_ota_end, tdk_ota_abort, tdk_ota_max(), env_led_test }, cur);
     s_rq = xQueueCreate(24, sizeof(frame_t));   // the page may stream several firmware chunks without waiting for each answer
-    xTaskCreate(cfg_task, "cfg", 4096, NULL, 4, NULL);
+    xTaskCreate(cfg_task, "cfg", 12288, NULL, 4, NULL);
 }

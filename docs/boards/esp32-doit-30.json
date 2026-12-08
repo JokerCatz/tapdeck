@@ -1,0 +1,257 @@
+{
+ "id": "esp32-doit-30",
+ "chip": "esp32",
+ "name": "DOIT ESP32 DevKit V1 (30-pin clone)",
+ "vendor": "DOIT / generic clones",
+ "module": "ESP32-WROOM-32",
+ "flash_mb": 4,
+ "psram": "none",
+ "variants_note": "25 header GPIOs (2x15 pins). Original DOIT V1 was 36-pin with GPIO6-11 exposed; the common 30-pin omits GPIO0 and GPIO6-11. Bridge CP2102 on original, CH340 on many clones; micro-USB (USB-C on some clones). Silk labels may use 'D' numbers, 'GPIO' numbers or just numbers; the EN pin may be labeled EN or RST.",
+ "pins": [
+  {
+   "gpio": 1,
+   "silk": "TX0",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "U0TXD to USB bridge"
+  },
+  {
+   "gpio": 2,
+   "silk": "D2",
+   "on_header": true,
+   "wired_to": "led",
+   "note": "Strapping; blue LED (active HIGH); ADC2_CH2"
+  },
+  {
+   "gpio": 3,
+   "silk": "RX0",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "U0RXD from USB bridge"
+  },
+  {
+   "gpio": 4,
+   "silk": "D4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0"
+  },
+  {
+   "gpio": 5,
+   "silk": "D5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Strapping"
+  },
+  {
+   "gpio": 12,
+   "silk": "D12",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Strapping MTDI: HIGH at reset => 1.8V flash => boot fail"
+  },
+  {
+   "gpio": 13,
+   "silk": "D13",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH4"
+  },
+  {
+   "gpio": 14,
+   "silk": "D14",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH6"
+  },
+  {
+   "gpio": 15,
+   "silk": "D15",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Strapping; ADC2_CH3"
+  },
+  {
+   "gpio": 16,
+   "silk": "RX2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "UART2 RX default; PSRAM on WROVER only"
+  },
+  {
+   "gpio": 17,
+   "silk": "TX2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "UART2 TX default; PSRAM on WROVER only"
+  },
+  {
+   "gpio": 18,
+   "silk": "D18",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 19,
+   "silk": "D19",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 21,
+   "silk": "D21",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Default I2C SDA"
+  },
+  {
+   "gpio": 22,
+   "silk": "D22",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Default I2C SCL"
+  },
+  {
+   "gpio": 23,
+   "silk": "D23",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 25,
+   "silk": "D25",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH8, DAC1"
+  },
+  {
+   "gpio": 26,
+   "silk": "D26",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH9, DAC2"
+  },
+  {
+   "gpio": 27,
+   "silk": "D27",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH7"
+  },
+  {
+   "gpio": 32,
+   "silk": "D32",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4"
+  },
+  {
+   "gpio": 33,
+   "silk": "D33",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH5"
+  },
+  {
+   "gpio": 34,
+   "silk": "D34",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH6"
+  },
+  {
+   "gpio": 35,
+   "silk": "D35",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH7"
+  },
+  {
+   "gpio": 36,
+   "silk": "VP",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH0"
+  },
+  {
+   "gpio": 39,
+   "silk": "VN",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH3"
+  },
+  {
+   "gpio": 0,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "button",
+   "note": "BOOT button only; GPIO0 NOT on 30-pin header; strapping"
+  },
+  {
+   "gpio": 6,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "flash",
+   "note": "Flash; not broken out"
+  },
+  {
+   "gpio": 7,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "flash",
+   "note": "Flash; not broken out"
+  },
+  {
+   "gpio": 8,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "flash",
+   "note": "Flash; not broken out"
+  },
+  {
+   "gpio": 9,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "flash",
+   "note": "Flash; not broken out"
+  },
+  {
+   "gpio": 10,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "flash",
+   "note": "Flash; not broken out"
+  },
+  {
+   "gpio": 11,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "flash",
+   "note": "Flash; not broken out"
+  }
+ ],
+ "led": {
+  "type": "gpio",
+  "gpio": 2,
+  "active_low": false
+ },
+ "buttons": [
+  {
+   "gpio": 0,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "uart_bridge",
+ "sources": [
+  "https://www.espboards.dev/esp32/esp32doit-devkit-v1/ (25 GPIOs: 1-5,12-19,21-23,25-27,32-36,39; blue LED GPIO2; BOOT IO0; EN)",
+  "https://docs.zephyrproject.org/latest/boards/others/doit_esp32_devkit_v1/doc/index.html (DTS: gpio2 ACTIVE_HIGH, BOOT gpio0 active low)",
+  "https://randomnerdtutorials.com/esp32-pinout-reference-gpios/",
+  "https://circuitstate.com/esp32dkpinref",
+  "arduino-esp32 variant esp32doit-devkit-v1: LED_BUILTIN=2, KEY_BUILTIN=0"
+ ],
+ "confidence": "medium",
+ "conflicts": "espboards list '1-5' interpreted as GPIO 1,2,3,4,5 (consistent with my knowledge of 30-pin silk: TX0,RX0,D2,D4,D5; GPIO0 absent). No vendor schematic retrieved; silk text per clone varies; LED polarity from Zephyr DTS only (Arduino variant gives no polarity). Verify header layout against your physical board."
+}

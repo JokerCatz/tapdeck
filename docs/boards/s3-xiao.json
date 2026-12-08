@@ -1,0 +1,156 @@
+{
+ "id": "s3-xiao",
+ "chip": "esp32s3",
+ "name": "Seeed Studio XIAO ESP32S3 (and Sense)",
+ "vendor": "Seeed Studio",
+ "module": "ESP32-S3R8 (8MB flash on-board, 8MB octal PSRAM) with U.FL antenna connector",
+ "flash_mb": 8,
+ "psram": "octal",
+ "variants_note": "Base and Sense: 8MB flash + 8MB PSRAM. XIAO ESP32S3 Plus: 16MB flash + 8MB PSRAM, more pads (D11-D19 = GPIO38,39,40,41,42,10,13,12,11) and ADC_BAT on GPIO10. Sense adds OV5640 camera + PDM mic + microSD on B2B connector (camera uses GPIO10-18,38-40,47,48; mic GPIO41/42; SD CS GPIO21, SCK7, MISO8, MOSI9 shared with D8-D10). S3R8 chip => avoid GPIO26-37 (not broken out). Only 11 header GPIOs on base: GPIO1-9, 43, 44; 41/42 are back pads. Battery pads on back, red charge LED separate. 5V pin = VBUS.",
+ "pins": [
+  {
+   "gpio": 1,
+   "silk": "D0",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH0"
+  },
+  {
+   "gpio": 2,
+   "silk": "D1",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH1"
+  },
+  {
+   "gpio": 3,
+   "silk": "D2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (JTAG source; only matters if eFuse set); ADC1_CH2"
+  },
+  {
+   "gpio": 4,
+   "silk": "D3",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH3"
+  },
+  {
+   "gpio": 5,
+   "silk": "D4/SDA",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4"
+  },
+  {
+   "gpio": 6,
+   "silk": "D5/SCL",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH5"
+  },
+  {
+   "gpio": 43,
+   "silk": "D6/TX",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "UART0 TX/RX; no USB-UART bridge on board (native USB)"
+  },
+  {
+   "gpio": 44,
+   "silk": "D7/RX",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "UART0 TX/RX; no USB-UART bridge on board (native USB)"
+  },
+  {
+   "gpio": 7,
+   "silk": "D8/SCK",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH6"
+  },
+  {
+   "gpio": 8,
+   "silk": "D9/MISO",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH7"
+  },
+  {
+   "gpio": 9,
+   "silk": "D10/MOSI",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH8"
+  },
+  {
+   "gpio": 42,
+   "silk": "D11",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "back pad (D11; mic CLK on Sense board); not on header; no ADC"
+  },
+  {
+   "gpio": 41,
+   "silk": "D12",
+   "on_header": false,
+   "wired_to": "none",
+   "note": "back pad (D12; mic DATA on Sense board); not on header; no ADC"
+  },
+  {
+   "gpio": 21,
+   "silk": "LED_BUILTIN",
+   "on_header": false,
+   "wired_to": "led",
+   "note": "user LED (orange), active-LOW; Sense: also microSD CS"
+  },
+  {
+   "gpio": 0,
+   "silk": "BOOT",
+   "on_header": false,
+   "wired_to": "button",
+   "note": "BOOT button; strapping"
+  },
+  {
+   "gpio": 19,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D- (USB-C)"
+  },
+  {
+   "gpio": 20,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D+ (USB-C)"
+  },
+  {
+   "gpio": 10,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "other",
+   "note": "Sense: camera/B2B; Plus: ADC_BAT"
+  }
+ ],
+ "led": {
+  "type": "gpio",
+  "gpio": 21,
+  "active_low": true
+ },
+ "buttons": [
+  {
+   "gpio": 0,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "native",
+ "sources": [
+  "https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/ (pinout table, LED GPIO21 active-low, BOOT GPIO0, strapping, Plus/Sense notes)",
+  "https://raw.githubusercontent.com/espressif/arduino-esp32/master/variants/XIAO_ESP32S3/pins_arduino.h (LED_BUILTIN=21, D0-D10, TX43/RX44, SDA5/SCL6)"
+ ],
+ "confidence": "high",
+ "conflicts": "Seeed page does not state GPIO41/42 pads are 'back pads' precisely (D11/D12 only on Seeed table; Arduino variant file omits D11/D12). Wiki mentions GPIO0 BOOT; whether GPIO0 is broken out on a pad was not stated. GPIO3 (D2) is a strapping pin on a header; GPIO43/44 double as serial console."
+}

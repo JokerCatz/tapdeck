@@ -15,9 +15,11 @@ static int do_ob(void *x, uint32_t sz) { (void)x; (void)sz; ota_begins++; ota_by
 static int do_ow(void *x, const uint8_t *d, size_t n) { (void)x; if (ota_write_rc) return ota_write_rc; memcpy(ota_buf + ota_bytes, d, n); ota_bytes += (uint32_t)n; return 0; }
 static int do_oe(void *x) { (void)x; ota_ends++; return ota_end_rc; }
 static void do_oa(void *x) { (void)x; ota_aborts++; }
+static int led_calls, led_mode, led_gpio_seen, led_dur; static int led_rc;
+static int do_led(void *x, uint8_t mode, uint8_t gpio, uint8_t a, uint8_t rr, uint8_t g, uint8_t b, uint16_t dur) { (void)x; (void)a; (void)rr; (void)g; (void)b; led_calls++; led_mode = mode; led_gpio_seen = gpio; led_dur = dur; return led_rc; }
 static uint8_t r[256];
 static size_t call(const uint8_t *req, size_t n) { return tdk_proto_handle(&p, req, n, r, sizeof r); }
-static void start(void) { tdk_config_t c; tdk_config_default(&c); commits = forgets = commit_rc = 0; ota_begins = ota_aborts = ota_ends = ota_end_rc = ota_write_rc = 0; tdk_proto_init(&p, (tdk_proto_env_t){ do_commit, do_mon, do_forget, NULL, do_ob, do_ow, do_oe, do_oa, 4096 }, &c); }
+static void start(void) { tdk_config_t c; tdk_config_default(&c); commits = forgets = commit_rc = 0; ota_begins = ota_aborts = ota_ends = ota_end_rc = ota_write_rc = 0; tdk_proto_init(&p, (tdk_proto_env_t){ do_commit, do_mon, do_forget, NULL, do_ob, do_ow, do_oe, do_oa, 4096, do_led }, &c); led_calls = led_rc = 0; }
 
 static int write_blob(const tdk_config_t *c, int chunk)
 {
@@ -33,6 +35,15 @@ static int write_blob(const tdk_config_t *c, int chunk)
     return r[2];
 }
 
+static void t_led_test(void)
+{
+    start();
+    uint8_t q[10] = { TDK_OP_LED_TEST, 1, 1, 8, 1, 0, 0, 0, 0xE8, 0x03 };
+    call(q, 10); assert(r[2] == TDK_ST_OK && led_calls == 1 && led_mode == 1 && led_gpio_seen == 8 && led_dur == 1000);
+    led_rc = -1; call(q, 10); assert(r[2] == TDK_ST_BAD);   // the firmware refused (pin in use, not offered...)
+    call(q, 9); assert(r[2] == TDK_ST_BAD);                 // wrong length
+}
+
 static void t_info_read(void)
 {
     start(); p.mtu = 247;
@@ -42,7 +53,8 @@ static void t_info_read(void)
     assert(r[4] == (TDK_CFG_SIZE & 0xFF) && r[5] == (TDK_CFG_SIZE >> 8) && r[6] == TDK_NPINS && r[7] == TDK_NLAYERS && r[8] == TDK_NSRC && r[9] == 247 && r[10] == 0);
     int fw = r[11]; assert(fw == (int)sizeof TDK_FW_VERSION - 1 && !memcmp(r + 12, TDK_FW_VERSION, (size_t)fw));
     const uint8_t *pt = r + 12 + fw;
-    assert(n == (size_t)(12 + fw + 3 * TDK_NPINS + 4) && pt[3 * TDK_NPINS] == 0 && pt[3 * TDK_NPINS + 1] == 0x10 && pt[3 * TDK_NPINS + 2] == 0 && pt[0] == 0 && pt[1] == 0 && pt[3 * 9] == 9 && (pt[3 * 9 + 2] & TDK_PINF_BOOT) && pt[3 * 5 + 1] == 0xFF);
+    assert(n == (size_t)(12 + fw + 3 * TDK_NPINS + 4 + 3) && pt[3 * TDK_NPINS] == 0 && pt[3 * TDK_NPINS + 1] == 0x10 && pt[3 * TDK_NPINS + 2] == 0 && pt[0] == tdk_pin_info[0].gpio && pt[3 * 9] == 9 && (pt[3 * 9 + 2] & TDK_PINF_STRAP) && pt[3 * 5 + 1] == 0xFF);
+    assert(pt[3 * TDK_NPINS + 4] == (TDK_CHIP & 0xFF) && pt[3 * TDK_NPINS + 5] == (TDK_CHIP >> 8) && pt[3 * TDK_NPINS + 6] == TDK_NADC);   // chip id and number of ADC channels
     // read the whole blob back in chunks and compare
     uint8_t blob[TDK_CFG_SIZE];
     for (unsigned off = 0; off < TDK_CFG_SIZE; off += 200) {
@@ -51,7 +63,7 @@ static void t_info_read(void)
         assert(call(rq, 5) == 3 + len && r[2] == 0); memcpy(blob + off, r + 3, len);
     }
     assert(memcmp(blob, &p.cur, TDK_CFG_SIZE) == 0);
-    uint8_t bad1[] = { TDK_OP_READ, 1, 0xFF, 0x03, 10 }; call(bad1, 5); assert(r[2] == TDK_ST_BAD);   // past the end
+    uint8_t bad1[] = { TDK_OP_READ, 1, 0xFF, 0x1F, 10 }; call(bad1, 5); assert(r[2] == TDK_ST_BAD);   // past the end
     uint8_t bad2[] = { TDK_OP_READ, 1, 0, 0, 201 }; call(bad2, 5); assert(r[2] == TDK_ST_BAD);
     uint8_t bad3[] = { TDK_OP_READ, 1, 0, 0 }; call(bad3, 4); assert(r[2] == TDK_ST_BAD);
     assert(call(q, 1) == 0);                                           // too short: no reply
@@ -98,9 +110,12 @@ static void t_misc(void)
     uint8_t fr[] = { TDK_OP_FACTORY, 1 }; call(fr, 2); assert(r[2] == 0 && p.post == TDK_POST_FACTORY);
     uint8_t rb[] = { TDK_OP_REBOOT, 1 }; call(rb, 2); assert(r[2] == 0 && p.post == TDK_POST_REBOOT);
     uint8_t ig[] = { TDK_OP_FORGET, 1 }; call(ig, 2); assert(p.post == TDK_POST_NONE && forgets == 1);
-    uint16_t adc[5] = { 1, 0x0fff, 0x1234, 0, 0xabcd };
-    uint8_t live[17]; size_t n = tdk_proto_live(live, 0x1fff, 0x0201, 0x05, adc);
-    assert(n == 17 && live[0] == TDK_OP_LIVE && live[2] == 0xFF && live[3] == 0x1F && live[4] == 0x01 && live[5] == 0x02 && live[6] == 5 && live[7] == 1 && live[9] == 0xFF && live[10] == 0x0F && live[11] == 0x34 && live[12] == 0x12 && live[15] == 0xCD && live[16] == 0xAB);
+    uint16_t adc[TDK_NADC] = { 1, 0x0fff, 0x1234, 0, 0xabcd };
+    uint8_t live[19 + 2 * TDK_NADC]; size_t n = tdk_proto_live(live, 0x12345FFF, 0x00010201, 0x05, adc, 0x0102030405060708ULL);
+    assert(n == 19 + 2 * TDK_NADC && live[0] == TDK_OP_LIVE && live[2] == 0xFF && live[3] == 0x5F && live[4] == 0x34 && live[5] == 0x12);   // levels u32
+    assert(live[6] == 0x01 && live[7] == 0x02 && live[8] == 0x01 && live[9] == 0x00 && live[10] == 5);                                      // pressed u32, layers
+    assert(live[11] == 1 && live[13] == 0xFF && live[14] == 0x0F && live[15] == 0x34 && live[16] == 0x12 && live[19] == 0xCD && live[20] == 0xAB);   // adc u16 each
+    assert(live[11 + 2 * TDK_NADC] == 0x08 && live[11 + 2 * TDK_NADC + 3] == 0x05 && live[11 + 2 * TDK_NADC + 7] == 0x01);   // matrix keys u64
     uint8_t tiny[2]; assert(tdk_proto_handle(&p, fr, 2, tiny, sizeof tiny) == 0);   // response does not fit: nothing sent
 }
 
@@ -151,7 +166,7 @@ static void t_ota(void)
 
 int main(void)
 {
-    t_info_read(); t_write(); t_state_errors(); t_misc(); t_ota();
+    t_info_read(); t_write(); t_state_errors(); t_misc(); t_ota(); t_led_test();
     puts("proto: all tests passed");
     return 0;
 }

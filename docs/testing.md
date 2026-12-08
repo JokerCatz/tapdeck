@@ -82,3 +82,13 @@ Direct Test Mode, no advertising or scanning: one board sends test packets on 24
 `DTM_ROLE=tx|rx` picks the role at build time; flash one of each and read the `DTM rx ... packets=N` lines. 0 on every channel in both
 directions means the pair cannot talk at the radio level. Note that this has no positive control of its own: it only proved useful in
 combination with the advertising test above.
+
+## Per chip
+`tools/hosttest.sh` builds the pin-table and config-rule tests (`test/test_chips.c`) three times, for the C3, S3 and ESP32 tables. `tools/test_config_ble.py ADDRESS`
+reads the chip from INFO and checks that chip's pin table, config size, BOOT / LED defaults and live frame, so the same command tests any of the three boards.
+Build and flash another chip with `TAPDECK_CHIP=esp32s3 tools/idf.sh -p PORT build flash` (or `esp32`). On a native-USB S3 follow the flash with
+`python -m esptool --port PORT --after watchdog-reset read-mac` if the board does not start by itself. Pairing sometimes needs a longer scan
+(`bluetoothctl`: remove, scan on for ~9 s, pair, trust, connect) before the first connection attempt works.
+
+## Key matrix
+Host tests (`tools/hosttest.sh`): `test/test_input.c` simulates scans (debounce, two keys with diodes, one key without, ghosts ignored, validation), `test/test_config.c` covers matrix keys as sources, long presses, layout and the checks. `tools/test_config_ble.py` writes a 2 x 2 matrix to a real board and checks it is accepted, scanned (nothing pressed) and a numbering gap is refused. The electrical scan itself (`matrix_scan` in `main/input_hw.c`) needs real switches or jumper wires between a row and a column pin: not covered yet.

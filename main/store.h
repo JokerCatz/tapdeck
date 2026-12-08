@@ -10,3 +10,7 @@ int tdk_store_load(tdk_config_t *out);
 // Validates, then stores. Returns 0 or a negative error (-1 invalid config, -2 NVS error). The caller finalizes (crc) first.
 int tdk_store_save(const tdk_config_t *c);
 int tdk_store_reset(void);   // erases the stored config (factory reset)
+
+// Which host slot (0..TDK_NHOSTS-1) the board advertises as; kept apart from the config blob so a config swap never changes it. Reset by a factory reset.
+int tdk_store_host(void);
+int tdk_store_set_host(int slot);

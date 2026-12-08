@@ -1,0 +1,284 @@
+{
+ "id": "s3-devkitc1",
+ "chip": "esp32s3",
+ "name": "ESP32-S3-DevKitC-1",
+ "vendor": "Espressif",
+ "module": "ESP32-S3-WROOM-1 (N8/N16R8/N8R2 etc.; also -1U)",
+ "flash_mb": 16,
+ "psram": "octal",
+ "variants_note": "Current (v1.1) orderable: N16R8 (16MB flash, 8MB OCTAL PSRAM), 1U-N16R8, N32R16V (WROOM-2, 32MB/16MB octal). EOL: N8 (8MB flash, no PSRAM), N8R2 (8MB flash, 2MB quad PSRAM), U-N8, U-N8R2. Fields flash_mb/psram above describe N16R8; for N8 use 8/none, for N8R2 use 8/quad. Internal SPI flash bus (GPIO26-32) is never broken out. GPIO35/36/37 are on the header but reserved on octal-PSRAM (R8) and WROOM-2 variants; free on N8/N8R2. GPIO33/34 are not broken out. GPIO22-25 do not exist. ADC1=GPIO1-10, ADC2=GPIO11-20. RGB LED: GPIO48 on v1.0, GPIO38 on v1.1. USB: micro-USB 'UART' port (CP2102N bridge on GPIO43/44, default) and micro-USB 'USB' port (native, D-=GPIO19, D+=GPIO20). For BLE HID, GPIO19/20 are fine to avoid; keep them free for native USB. Safest GPIOs for buttons: 1,2,4-18,21,38-42,47,48 (v-dependent); avoid 0,3,45,46 and 35-37 on R8.",
+ "pins": [
+  {
+   "gpio": 0,
+   "silk": "0",
+   "on_header": true,
+   "wired_to": "button",
+   "note": "strapping (boot mode); BOOT button (download mode); keep high at reset"
+  },
+  {
+   "gpio": 1,
+   "silk": "1",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH0"
+  },
+  {
+   "gpio": 2,
+   "silk": "2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH1"
+  },
+  {
+   "gpio": 3,
+   "silk": "3",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (JTAG source; only matters if eFuse set); ADC1_CH2"
+  },
+  {
+   "gpio": 4,
+   "silk": "4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH3"
+  },
+  {
+   "gpio": 5,
+   "silk": "5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4"
+  },
+  {
+   "gpio": 6,
+   "silk": "6",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH5"
+  },
+  {
+   "gpio": 7,
+   "silk": "7",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH6"
+  },
+  {
+   "gpio": 8,
+   "silk": "8",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH7"
+  },
+  {
+   "gpio": 9,
+   "silk": "9",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH8"
+  },
+  {
+   "gpio": 10,
+   "silk": "10",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH9"
+  },
+  {
+   "gpio": 11,
+   "silk": "11",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0"
+  },
+  {
+   "gpio": 12,
+   "silk": "12",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH1"
+  },
+  {
+   "gpio": 13,
+   "silk": "13",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH2"
+  },
+  {
+   "gpio": 14,
+   "silk": "14",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH3"
+  },
+  {
+   "gpio": 15,
+   "silk": "15",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH4"
+  },
+  {
+   "gpio": 16,
+   "silk": "16",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH5"
+  },
+  {
+   "gpio": 17,
+   "silk": "17",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH6"
+  },
+  {
+   "gpio": 18,
+   "silk": "18",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH7"
+  },
+  {
+   "gpio": 19,
+   "silk": "19",
+   "on_header": true,
+   "wired_to": "usb",
+   "note": "ADC2_CH8; USB D- (19) / D+ (20) of the native ESP32-S3 USB port; also on header"
+  },
+  {
+   "gpio": 20,
+   "silk": "20",
+   "on_header": true,
+   "wired_to": "usb",
+   "note": "ADC2_CH9; USB D- (19) / D+ (20) of the native ESP32-S3 USB port; also on header"
+  },
+  {
+   "gpio": 21,
+   "silk": "21",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 35,
+   "silk": "35",
+   "on_header": true,
+   "wired_to": "psram",
+   "note": "UNUSABLE on octal-PSRAM/flash modules (N16R8, N8R8, WROOM-2); free on N8, N8R2 (quad)"
+  },
+  {
+   "gpio": 36,
+   "silk": "36",
+   "on_header": true,
+   "wired_to": "psram",
+   "note": "UNUSABLE on octal-PSRAM/flash modules (N16R8, N8R8, WROOM-2); free on N8, N8R2 (quad)"
+  },
+  {
+   "gpio": 37,
+   "silk": "37",
+   "on_header": true,
+   "wired_to": "psram",
+   "note": "UNUSABLE on octal-PSRAM/flash modules (N16R8, N8R8, WROOM-2); free on N8, N8R2 (quad)"
+  },
+  {
+   "gpio": 38,
+   "silk": "38",
+   "on_header": true,
+   "wired_to": "rgb",
+   "note": "WS2812 RGB LED data on v1.1 boards; plain free GPIO on v1.0"
+  },
+  {
+   "gpio": 39,
+   "silk": "39",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 40,
+   "silk": "40",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 41,
+   "silk": "41",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 42,
+   "silk": "42",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 43,
+   "silk": "TX",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "UART0 TX/RX, wired to CP2102N USB-UART bridge (micro-USB 'UART' port)"
+  },
+  {
+   "gpio": 44,
+   "silk": "RX",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "UART0 TX/RX, wired to CP2102N USB-UART bridge (micro-USB 'UART' port)"
+  },
+  {
+   "gpio": 45,
+   "silk": "45",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (VDD_SPI voltage, must be low at reset for 3.3V flash)"
+  },
+  {
+   "gpio": 46,
+   "silk": "46",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping (ROM print/boot mode), input-only effectively"
+  },
+  {
+   "gpio": 47,
+   "silk": "47",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 48,
+   "silk": "48",
+   "on_header": true,
+   "wired_to": "rgb",
+   "note": "WS2812 RGB LED data on v1.0 boards (J3 pin16); plain free GPIO on v1.1"
+  }
+ ],
+ "led": {
+  "type": "ws2812",
+  "gpio": 38,
+  "active_low": false
+ },
+ "buttons": [
+  {
+   "gpio": 0,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "both",
+ "sources": [
+  "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide.html (v1.1: RGB GPIO38, header tables, GPIO35-37 note, variants)",
+  "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.0.html (v1.0: RGB GPIO48, header tables)",
+  "https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/peripherals/gpio.html (GPIO26-32 flash/PSRAM, GPIO33-37 octal, GPIO22-25 absent, GPIO19/20 USB-JTAG)",
+  "https://raw.githubusercontent.com/espressif/arduino-esp32/master/variants/esp32s3/pins_arduino.h (default PIN_RGB_LED=48, comment suggests 38 on some boards)"
+ ],
+ "confidence": "high",
+ "conflicts": "Espressif user guide text never states the BOOT button GPIO explicitly (only 'Boot button'); GPIO0 is from the J3 header table (GPIO0 listed) plus the universal S3 download-mode strapping and the vendor schematic convention - not directly verified in schematic here. Espressif doc says only GPIO35-37 are unavailable for octal; the ESP-IDF GPIO page also says avoid GPIO33-37 on S3R8 chips (GPIO33/34 are not on this header anyway). Arduino core default RGB pin 48 matches v1.0 only; v1.1 needs 38. LED color order GRB typically."
+}

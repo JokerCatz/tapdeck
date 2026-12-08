@@ -1,0 +1,123 @@
+{
+ "id": "c3-xiao",
+ "chip": "esp32c3",
+ "name": "Seeed Studio XIAO ESP32C3",
+ "vendor": "Seeed Studio",
+ "module": "ESP32-C3 (4 MB flash in package)",
+ "flash_mb": 4,
+ "psram": "none",
+ "variants_note": "11 GPIOs on 14 pads (D0-D10) plus 5V, GND, 3V3. No user LED (LED_BUILTIN undefined); only a charge LED (CHG) on the battery charger, not GPIO controllable. BOOT on GPIO9 (=D9), RESET on EN. Battery pads on back; JTAG bonding pad / SWD contacts mentioned by wiki. External antenna via U.FL connector. XIAO has no GPIO0/1 broken out.",
+ "pins": [
+  {
+   "gpio": 2,
+   "silk": "D0",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "A0; ADC1_CH2; strapping, no pull"
+  },
+  {
+   "gpio": 3,
+   "silk": "D1",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "A1; ADC1_CH3"
+  },
+  {
+   "gpio": 4,
+   "silk": "D2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "A2; ADC1_CH4; MTMS"
+  },
+  {
+   "gpio": 5,
+   "silk": "D3",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0; MTDI"
+  },
+  {
+   "gpio": 6,
+   "silk": "D4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "default SDA; MTCK"
+  },
+  {
+   "gpio": 7,
+   "silk": "D5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "default SCL; MTDO"
+  },
+  {
+   "gpio": 21,
+   "silk": "D6",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "U0TXD; bootloader prints here at startup, use as output"
+  },
+  {
+   "gpio": 20,
+   "silk": "D7",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "U0RXD"
+  },
+  {
+   "gpio": 8,
+   "silk": "D8",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "SCK; strapping, no pull (needs high for download boot)"
+  },
+  {
+   "gpio": 9,
+   "silk": "D9",
+   "on_header": true,
+   "wired_to": "button",
+   "note": "MISO; strapping; BOOT button with pull-up R6 to GND: usable as input only/avoid driving low"
+  },
+  {
+   "gpio": 10,
+   "silk": "D10",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "MOSI"
+  },
+  {
+   "gpio": 18,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D- via USB-C"
+  },
+  {
+   "gpio": 19,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D+ via USB-C"
+  }
+ ],
+ "led": {
+  "type": "none",
+  "gpio": -1,
+  "active_low": false
+ },
+ "buttons": [
+  {
+   "gpio": 9,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "native",
+ "sources": [
+  "https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/",
+  "https://wiki.seeedstudio.com/exp32c3_d9_d6_d8",
+  "https://github.com/espressif/arduino-esp32/blob/master/variants/XIAO_ESP32C3/pins_arduino.h",
+  "https://nuttx.apache.org/docs/latest/platforms/risc-v/esp32c3/boards/esp32c3-xiao/index.html"
+ ],
+ "confidence": "medium",
+ "conflicts": "Seeed schematic PDF could not be fetched (403/unreadable); back pad contents not verified. Wiki table lists GPIO9 as both D9/MISO and Boot (consistent with the D9 note). C3 chip: strapping GPIO2/8/9 (GPIO8 must be high and GPIO9 high for normal SPI boot; GPIO8=0 & GPIO9=0 invalid); GPIO18/19=USB D-/D+ (native USB-Serial-JTAG); ADC1=GPIO0-4, ADC2=GPIO5 (unusable with WiFi on older IDF); GPIO11-17 are flash/internal-flash pins on C3 modules and not usable (not broken out on any of these boards); GPIO20/21=UART0 RX/TX; GPIO4-7 default JTAG pins (usable as GPIO unless JTAG enabled)."
+}

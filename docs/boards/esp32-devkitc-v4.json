@@ -1,0 +1,255 @@
+{
+ "id": "esp32-devkitc-v4",
+ "chip": "esp32",
+ "name": "ESP32-DevKitC V4",
+ "vendor": "Espressif",
+ "module": "ESP32-WROOM-32E / WROOM-32D / WROOM-32U (WROVER-E/IE variants also sold)",
+ "flash_mb": 4,
+ "psram": "none",
+ "variants_note": "38 pins (2x19 headers J2/J3). Flash 4/8/16 MB depending on SKU; WROVER SKUs add 8 MB PSRAM and make GPIO16/17 unavailable. GPIO37/38 are not exposed. Official-board v4; DevKitC v2/v4 differ slightly, a newer 'v2' user guide exists.",
+ "pins": [
+  {
+   "gpio": 0,
+   "silk": "IO0",
+   "on_header": true,
+   "wired_to": "button",
+   "note": "Strapping; BOOT button; ADC2_CH1; has bridge auto-reset DTR/RTS"
+  },
+  {
+   "gpio": 1,
+   "silk": "TX",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "U0TXD to CP2102N; console/download"
+  },
+  {
+   "gpio": 2,
+   "silk": "IO2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Strapping; ADC2_CH2; NO user LED on V4 (only red power LED)"
+  },
+  {
+   "gpio": 3,
+   "silk": "RX",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "U0RXD from CP2102N"
+  },
+  {
+   "gpio": 4,
+   "silk": "IO4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0"
+  },
+  {
+   "gpio": 5,
+   "silk": "IO5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Strapping (SDIO timing, default pull-up)"
+  },
+  {
+   "gpio": 6,
+   "silk": "CLK",
+   "on_header": true,
+   "wired_to": "flash",
+   "note": "Flash SCK; do not use"
+  },
+  {
+   "gpio": 7,
+   "silk": "D0",
+   "on_header": true,
+   "wired_to": "flash",
+   "note": "Flash; do not use"
+  },
+  {
+   "gpio": 8,
+   "silk": "D1",
+   "on_header": true,
+   "wired_to": "flash",
+   "note": "Flash; do not use"
+  },
+  {
+   "gpio": 9,
+   "silk": "D2",
+   "on_header": true,
+   "wired_to": "flash",
+   "note": "Flash; do not use"
+  },
+  {
+   "gpio": 10,
+   "silk": "D3",
+   "on_header": true,
+   "wired_to": "flash",
+   "note": "Flash; do not use"
+  },
+  {
+   "gpio": 11,
+   "silk": "CMD",
+   "on_header": true,
+   "wired_to": "flash",
+   "note": "Flash; do not use"
+  },
+  {
+   "gpio": 12,
+   "silk": "IO12",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Strapping MTDI: HIGH at reset selects 1.8V flash -> boot fail on 3.3V flash; keep low/open at reset"
+  },
+  {
+   "gpio": 13,
+   "silk": "IO13",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH4"
+  },
+  {
+   "gpio": 14,
+   "silk": "IO14",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH6"
+  },
+  {
+   "gpio": 15,
+   "silk": "IO15",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Strapping MTDO (boot log silence); ADC2_CH3"
+  },
+  {
+   "gpio": 16,
+   "silk": "IO16",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Usable on WROOM only; PSRAM on WROVER (silicon not exposed there)"
+  },
+  {
+   "gpio": 17,
+   "silk": "IO17",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Usable on WROOM only; PSRAM on WROVER"
+  },
+  {
+   "gpio": 18,
+   "silk": "IO18",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 19,
+   "silk": "IO19",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 21,
+   "silk": "IO21",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Default I2C SDA"
+  },
+  {
+   "gpio": 22,
+   "silk": "IO22",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Default I2C SCL"
+  },
+  {
+   "gpio": 23,
+   "silk": "IO23",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 25,
+   "silk": "IO25",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH8, DAC1"
+  },
+  {
+   "gpio": 26,
+   "silk": "IO26",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH9, DAC2"
+  },
+  {
+   "gpio": 27,
+   "silk": "IO27",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH7"
+  },
+  {
+   "gpio": 32,
+   "silk": "IO32",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4"
+  },
+  {
+   "gpio": 33,
+   "silk": "IO33",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH5"
+  },
+  {
+   "gpio": 34,
+   "silk": "IO34",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH6"
+  },
+  {
+   "gpio": 35,
+   "silk": "IO35",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH7"
+  },
+  {
+   "gpio": 36,
+   "silk": "VP",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH0 (SENSOR_VP)"
+  },
+  {
+   "gpio": 39,
+   "silk": "VN",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "Input-only, no internal pull-up/down; ADC1_CH3 (SENSOR_VN)"
+  }
+ ],
+ "led": {
+  "type": "none",
+  "gpio": -1,
+  "active_low": false
+ },
+ "buttons": [
+  {
+   "gpio": 0,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "uart_bridge",
+ "sources": [
+  "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html",
+  "https://dl.espressif.com/dl/schematics/esp32_devkitc_v4_sch.pdf (extracted text: CP2102N-A02-GQFN28, micro-USB, only 'RED LED' D1 on power, SW1=IO0, SW2=EN, DTR/RTS auto-reset)",
+  "https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-reference/peripherals/gpio.html"
+ ],
+ "confidence": "high",
+ "conflicts": "None found. User guide does not name the bridge chip; schematic shows CP2102N. EN button also present (resets chip, not a GPIO). Schematic LED connection not traced beyond Espressif doc stating only a power LED exists."
+}

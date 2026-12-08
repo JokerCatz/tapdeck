@@ -1,0 +1,136 @@
+{
+ "id": "c3-devkitc02",
+ "chip": "esp32c3",
+ "name": "ESP32-C3-DevKitC-02",
+ "vendor": "Espressif",
+ "module": "ESP32-C3-WROOM-02 / WROOM-02U (4 MB external SPI flash, flash pins not broken out)",
+ "flash_mb": 4,
+ "psram": "none",
+ "variants_note": "Same GPIO set as DevKitM-1 but different header order/names (J1: RST,GPIO4-7,GPIO8,GPIO9; J3: GPIO0-3,GPIO10,RX,TX,GPIO18,GPIO19). Docs say all GPIOs except flash SPI are on headers. Board revisions v1.0/v1.1/(v1.2) exist; revision differences not checked. WROOM-02U variant has U.FL antenna.",
+ "pins": [
+  {
+   "gpio": 0,
+   "silk": "GPIO0",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH0, XTAL_32K_P"
+  },
+  {
+   "gpio": 1,
+   "silk": "GPIO1",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH1, XTAL_32K_N"
+  },
+  {
+   "gpio": 2,
+   "silk": "GPIO2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping; ADC1_CH2"
+  },
+  {
+   "gpio": 3,
+   "silk": "GPIO3",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH3"
+  },
+  {
+   "gpio": 4,
+   "silk": "GPIO4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4, MTMS"
+  },
+  {
+   "gpio": 5,
+   "silk": "GPIO5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0, MTDI"
+  },
+  {
+   "gpio": 6,
+   "silk": "GPIO6",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "MTCK"
+  },
+  {
+   "gpio": 7,
+   "silk": "GPIO7",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "MTDO"
+  },
+  {
+   "gpio": 8,
+   "silk": "GPIO8",
+   "on_header": true,
+   "wired_to": "rgb",
+   "note": "strapping; WS2812 RGB data"
+  },
+  {
+   "gpio": 9,
+   "silk": "GPIO9",
+   "on_header": true,
+   "wired_to": "button",
+   "note": "strapping; BOOT button (GPIO9 inferred from schematic auto-program table); also DTR/RTS auto-download"
+  },
+  {
+   "gpio": 10,
+   "silk": "GPIO10",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 18,
+   "silk": "GPIO18",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "USB_D- on header only"
+  },
+  {
+   "gpio": 19,
+   "silk": "GPIO19",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "USB_D+ on header only"
+  },
+  {
+   "gpio": 20,
+   "silk": "RX",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "U0RXD"
+  },
+  {
+   "gpio": 21,
+   "silk": "TX",
+   "on_header": true,
+   "wired_to": "uart_bridge",
+   "note": "U0TXD"
+  }
+ ],
+ "led": {
+  "type": "ws2812",
+  "gpio": 8,
+  "active_low": false
+ },
+ "buttons": [
+  {
+   "gpio": 9,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "uart_bridge",
+ "sources": [
+  "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitc-02/user_guide.html",
+  "https://dl.espressif.cn/dl/schematics/SCH_ESP32-C3-DEVKITC-02_V1_1_20210126A.pdf",
+  "https://docs.espressif.com/projects/esp-idf/en/v4.4.2/esp32c3/hw-reference/esp32c3/user-guide-devkitc-02.html"
+ ],
+ "confidence": "medium",
+ "conflicts": "BOOT GPIO number and bridge chip not stated in user guide; GPIO9 from schematic text inference. Schematic text not fully legible; revision differences unchecked. C3 chip: strapping GPIO2/8/9 (GPIO8 must be high and GPIO9 high for normal SPI boot; GPIO8=0 & GPIO9=0 invalid); GPIO18/19=USB D-/D+ (native USB-Serial-JTAG); ADC1=GPIO0-4, ADC2=GPIO5 (unusable with WiFi on older IDF); GPIO11-17 are flash/internal-flash pins on C3 modules and not usable (not broken out on any of these boards); GPIO20/21=UART0 RX/TX; GPIO4-7 default JTAG pins (usable as GPIO unless JTAG enabled)."
+}

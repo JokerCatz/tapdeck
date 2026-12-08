@@ -1,0 +1,139 @@
+{
+ "id": "c3-supermini",
+ "chip": "esp32c3",
+ "name": "ESP32-C3 Super Mini (Nologo/AliExpress)",
+ "vendor": "Nologo / generic clones",
+ "module": "ESP32-C3FH4 (flash in package) on 16-pin castellated-style 2x8 header board with SMD ceramic antenna",
+ "flash_mb": 4,
+ "psram": "none",
+ "variants_note": "Standard: single blue LED on GPIO8 active-low, BOOT on GPIO9, RST on CHIP_EN. Super Mini Plus / 'V2' (red PCB, U.FL) per mischianti: WS2812 RGB on GPIO8 instead (unconfirmed by schematic). Some clones have antenna placement problems (poor WiFi/BLE) and a power LED. Silk labels are plain GPIO numbers (0-10,20,21) plus 5V/G/3V3; exact text varies by maker. Header has 8+8 pins: 13 GPIO + 5V, GND, 3V3.",
+ "pins": [
+  {
+   "gpio": 0,
+   "silk": "0",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH0"
+  },
+  {
+   "gpio": 1,
+   "silk": "1",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH1"
+  },
+  {
+   "gpio": 2,
+   "silk": "2",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "strapping; ADC1_CH2"
+  },
+  {
+   "gpio": 3,
+   "silk": "3",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH3"
+  },
+  {
+   "gpio": 4,
+   "silk": "4",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC1_CH4; MTMS"
+  },
+  {
+   "gpio": 5,
+   "silk": "5",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "ADC2_CH0; MTDI; ADC2 unusable with WiFi on some IDF versions"
+  },
+  {
+   "gpio": 6,
+   "silk": "6",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "MTCK"
+  },
+  {
+   "gpio": 7,
+   "silk": "7",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "MTDO"
+  },
+  {
+   "gpio": 8,
+   "silk": "8",
+   "on_header": true,
+   "wired_to": "led",
+   "note": "strapping; blue LED active-low (shared with common I2C SDA default, avoid)"
+  },
+  {
+   "gpio": 9,
+   "silk": "9",
+   "on_header": true,
+   "wired_to": "button",
+   "note": "strapping; BOOT button to GND; external pull-up on board per sources (internal pull-up at least)"
+  },
+  {
+   "gpio": 10,
+   "silk": "10",
+   "on_header": true,
+   "wired_to": "none",
+   "note": ""
+  },
+  {
+   "gpio": 20,
+   "silk": "20",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "U0RXD"
+  },
+  {
+   "gpio": 21,
+   "silk": "21",
+   "on_header": true,
+   "wired_to": "none",
+   "note": "U0TXD"
+  },
+  {
+   "gpio": 18,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D- via USB-C, not on header"
+  },
+  {
+   "gpio": 19,
+   "silk": "",
+   "on_header": false,
+   "wired_to": "usb",
+   "note": "USB D+ via USB-C, not on header"
+  }
+ ],
+ "led": {
+  "type": "gpio",
+  "gpio": 8,
+  "active_low": true
+ },
+ "buttons": [
+  {
+   "gpio": 9,
+   "label": "BOOT"
+  }
+ ],
+ "usb": "native",
+ "sources": [
+  "https://randomnerdtutorials.com/getting-started-esp32-c3-super-mini",
+  "https://lastminuteengineers.com/esp32-c3-super-mini-pinout-reference/",
+  "https://www.sudo.is/docs/esphome/boards/esp32c3supermini/",
+  "https://homeding.github.io/boards/esp32c3/super-mini-c3.htm",
+  "https://github.com/sidharthmohannair/Tutorial-ESP32-C3-Super-Mini",
+  "https://mischianti.org/esp32-c3-supermini-plus-v2-high-resolution-pinout-datasheet-and-specs/"
+ ],
+ "confidence": "medium",
+ "conflicts": "No schematic read directly (only linked images). Mischianti says Plus has WS2812 on GPIO8 and its text contradicts itself about shared LED; Cirkit Designer lists GPIO8/9 as I2C (unreliable). SPI default pin tables differ between pages. sudo.is flash mode QIO vs dio. Per-side silk text not verified. C3 chip: strapping GPIO2/8/9 (GPIO8 must be high and GPIO9 high for normal SPI boot; GPIO8=0 & GPIO9=0 invalid); GPIO18/19=USB D-/D+ (native USB-Serial-JTAG); ADC1=GPIO0-4, ADC2=GPIO5 (unusable with WiFi on older IDF); GPIO11-17 are flash/internal-flash pins on C3 modules and not usable (not broken out on any of these boards); GPIO20/21=UART0 RX/TX; GPIO4-7 default JTAG pins (usable as GPIO unless JTAG enabled)."
+}

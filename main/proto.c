@@ -40,7 +40,7 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
     p->post = TDK_POST_NONE;
     switch (op) {
     case TDK_OP_INFO: {
-        uint8_t d[8 + sizeof TDK_FW_VERSION + 3 * TDK_NPINS + 4];
+        uint8_t d[8 + sizeof TDK_FW_VERSION + 3 * TDK_NPINS + 4 + 3];
         size_t k = 0;
         d[k++] = TDK_PROTO_VERSION;
         d[k++] = TDK_CFG_SIZE & 0xFF; d[k++] = TDK_CFG_SIZE >> 8;
@@ -49,6 +49,7 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
         d[k++] = sizeof TDK_FW_VERSION - 1; memcpy(d + k, TDK_FW_VERSION, sizeof TDK_FW_VERSION - 1); k += sizeof TDK_FW_VERSION - 1;
         for (int i = 0; i < TDK_NPINS; i++) { d[k++] = tdk_pin_info[i].gpio; d[k++] = (uint8_t)tdk_pin_info[i].adc_ch; d[k++] = tdk_pin_info[i].flags; }
         wr32(d + k, p->env.ota_max); k += 4;   // after the pins, so older pages simply ignore it
+        d[k++] = TDK_CHIP & 0xFF; d[k++] = TDK_CHIP >> 8; d[k++] = TDK_NADC;   // chip id (= the image header chip_id), number of ADC1 channels in the live frame
         return reply(resp, cap, op, seq, TDK_ST_OK, d, k);
     }
     case TDK_OP_READ: {
@@ -72,11 +73,11 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
     case TDK_OP_WCOMMIT: {
         if (!p->staging || p->stage_next != TDK_CFG_SIZE) return reply(resp, cap, op, seq, TDK_ST_STATE, NULL, 0);
         p->staging = 0;
-        tdk_config_t c;
+        tdk_config_t *cp = &p->scratch;   // not on the stack: the config is several KB
         char err[80];
-        if (tdk_config_check(p->stage, TDK_CFG_SIZE, &c, err, sizeof err) != 0) return reply(resp, cap, op, seq, TDK_ST_INVALID, err, strlen(err));
-        if (p->env.commit && p->env.commit(p->env.ctx, &c) != 0) return reply(resp, cap, op, seq, TDK_ST_STORAGE, NULL, 0);
-        p->cur = c;
+        if (tdk_config_check(p->stage, TDK_CFG_SIZE, cp, err, sizeof err) != 0) return reply(resp, cap, op, seq, TDK_ST_INVALID, err, strlen(err));
+        if (p->env.commit && p->env.commit(p->env.ctx, cp) != 0) return reply(resp, cap, op, seq, TDK_ST_STORAGE, NULL, 0);
+        p->cur = *cp;
         return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
     }
     case TDK_OP_MONITOR:
@@ -88,6 +89,11 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
     case TDK_OP_FORGET:
         if (p->env.forget_hosts) p->env.forget_hosts(p->env.ctx);
         return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    case TDK_OP_LED_TEST: {
+        if (an != 8 || !p->env.led_test) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        int rc = p->env.led_test(p->env.ctx, a[0], a[1], a[2], a[3], a[4], a[5], rd16(a + 6));
+        return reply(resp, cap, op, seq, rc == 0 ? TDK_ST_OK : TDK_ST_BAD, NULL, 0);
+    }
     case TDK_OP_OTA_BEGIN: {
         uint32_t size = an == 4 ? rd32(a) : 0;
         ota_drop(p);
@@ -125,13 +131,14 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
     }
 }
 
-size_t tdk_proto_live(uint8_t *out, uint16_t levels, uint16_t pressed, uint8_t layers, const uint16_t adc[5])
+size_t tdk_proto_live(uint8_t *out, uint32_t levels, uint32_t pressed, uint8_t layers, const uint16_t adc[TDK_NADC], uint64_t mx)
 {
     size_t k = 0;
     out[k++] = TDK_OP_LIVE; out[k++] = 0;
-    out[k++] = (uint8_t)(levels & 0xFF); out[k++] = (uint8_t)(levels >> 8);
-    out[k++] = (uint8_t)(pressed & 0xFF); out[k++] = (uint8_t)(pressed >> 8);
+    wr32(out + k, levels); k += 4;
+    wr32(out + k, pressed); k += 4;
     out[k++] = layers;
-    for (int i = 0; i < 5; i++) { out[k++] = (uint8_t)(adc[i] & 0xFF); out[k++] = (uint8_t)(adc[i] >> 8); }
+    for (int i = 0; i < TDK_NADC; i++) { out[k++] = (uint8_t)(adc[i] & 0xFF); out[k++] = (uint8_t)(adc[i] >> 8); }
+    wr32(out + k, (uint32_t)mx); k += 4; wr32(out + k, (uint32_t)(mx >> 32)); k += 4;   // matrix keys pressed, bit row * 8 + column
     return k;
 }

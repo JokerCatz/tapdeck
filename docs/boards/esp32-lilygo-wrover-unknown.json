@@ -1,0 +1,30 @@
+{
+ "id": "esp32-lilygo-wrover-unknown",
+ "chip": "esp32",
+ "name": "LILYGO(?) ESP32-WROVER board, exact model unknown",
+ "vendor": "LILYGO (as written by the owner: 'liligo')",
+ "module": "ESP32-WROVER (ESP32-D0WD rev v1.0, 4 MB flash, external PSRAM)",
+ "usb": "uart_bridge (CP2104, auto reset through DTR/RTS)",
+ "led": {
+  "type": "gpio",
+  "gpio": 19,
+  "active_low": false
+ },
+ "buttons": [],
+ "verified_on_hardware": {
+  "date": "2026-12-08",
+  "findings": [
+   "chip ESP32-D0WD v1.0, flash 4 MB (manufacturer 0x20, device 0x4016), MAC ac:67:b2:f9:c4:30",
+   "USB bridge Silicon Labs CP2104; esptool resets and flashes without any button (no BOOT button on the board, only RST and a power switch)",
+   "green LED silk-screened IO19: active HIGH (lit while GPIO19 is high)",
+   "red LED (front) and blue LED (back): both always on (owner), not on any GPIO the pin scan could see: power / status LEDs, not controllable",
+   "GPIO16 read back high with both pull-up and pull-down: PSRAM chip select of the WROVER module, do not use (GPIO17 is PSRAM clock on WROVER-B boards too: treat 16 and 17 as unusable)",
+   "all other scanned output-capable GPIOs (0, 2, 4, 5, 12-15, 17-23, 25-27, 32, 33) followed pull-up and pull-down",
+   "GPIO34-39 are input-only without pull resistors (the scan can say nothing about them)"
+  ]
+ },
+ "confidence": "medium (one unit)",
+ "sources": [
+  "measured on the owner's board"
+ ]
+}

@@ -31,14 +31,8 @@ static void release_old(tdk_map_t *m, tdk_action_t old)
     else if (old.type != TDK_ACT_LAYER_GO && old.type != TDK_ACT_LAYER_STEP && m->sink.release) m->sink.release(m->sink.ctx, old);
 }
 
-static void press(tdk_map_t *m, int src, int tap)
+static void apply(tdk_map_t *m, int src, tdk_action_t a, int tap)
 {
-    if (m->held[src].type != TDK_ACT_NONE) {   // a stuck or duplicate press: let go of the old one first
-        tdk_action_t old = m->held[src];
-        m->held[src].type = TDK_ACT_NONE;
-        release_old(m, old);
-    }
-    tdk_action_t a = resolve(m, src);
     switch (a.type) {
     case TDK_ACT_NONE: return;
     case TDK_ACT_FN: if (!tap) { m->fn_cnt++; m->held[src] = a; } return;   // Fn on an encoder tap makes no sense
@@ -50,27 +44,73 @@ static void press(tdk_map_t *m, int src, int tap)
     m->held[src] = a;
 }
 
+static void release(tdk_map_t *m, int src);
+
+static int modifier_like(tdk_action_t a)
+{
+    return a.type == TDK_ACT_FN || a.type == TDK_ACT_LAYER_GO || (a.type == TDK_ACT_KEY && (a.param & 0xFF) == 0);
+}
+
+// The waiting button turns into a long press (as_hold) or a tap (press now; it is released when the key is).
+static void settle(tdk_map_t *m, int as_hold)
+{
+    if (!m->pend.active) return;
+    int src = m->pend.src;
+    tdk_action_t a = as_hold ? m->pend.hold : m->pend.tap;
+    m->pend.active = 0;
+    apply(m, src, a, 0);
+}
+
+static void press(tdk_map_t *m, int src, int tap, uint32_t now)
+{
+    if (m->pend.active) settle(m, modifier_like(m->pend.hold));   // another key while one waits
+    if (m->held[src].type != TDK_ACT_NONE) {   // a stuck or duplicate press: let go of the old one first
+        tdk_action_t old = m->held[src];
+        m->held[src].type = TDK_ACT_NONE;
+        release_old(m, old);
+    }
+    tdk_action_t a = resolve(m, src);
+    int btn = src < TDK_NPINS ? src : src >= 3 * TDK_NPINS ? src - 2 * TDK_NPINS : -1;   // button index (pin or matrix key); encoder sources have none
+    if (!tap && btn >= 0) {
+        tdk_action_t hd = m->cfg->hold[m->fn_cnt ? TDK_PLANE_FN : m->layer][btn];
+        if (hd.type == TDK_ACT_FN && m->fn_cnt) hd.type = TDK_ACT_NONE;   // a second Fn does not nest
+        if (hd.type != TDK_ACT_NONE) {
+            m->pend.active = 1; m->pend.src = (uint8_t)src; m->pend.t0 = now; m->pend.thr_ms = (uint32_t)m->cfg->hold_ms10[btn] * 10u;
+            m->pend.tap = a; m->pend.hold = hd;
+            return;
+        }
+    }
+    apply(m, src, a, tap);
+}
+
 static void release(tdk_map_t *m, int src)
 {
+    if (m->pend.active && m->pend.src == src) settle(m, 0);   // released early: a tap, pressed and released now
     tdk_action_t a = m->held[src];
     m->held[src].type = TDK_ACT_NONE;
     if (a.type == TDK_ACT_NONE) return;
     release_old(m, a);
 }
 
-void tdk_map_event(tdk_map_t *m, tdk_ev_t ev)
+void tdk_map_tick(tdk_map_t *m, uint32_t now)
 {
-    if (ev.pin >= TDK_NPINS) return;
+    if (m->pend.active && (uint32_t)(now - m->pend.t0) >= m->pend.thr_ms) settle(m, 1);
+}
+
+void tdk_map_event(tdk_map_t *m, tdk_ev_t ev, uint32_t now)
+{
+    if (ev.pin >= TDK_NBTN || (ev.type != TDK_EV_BTN_DOWN && ev.type != TDK_EV_BTN_UP && ev.pin >= TDK_NPINS)) return;
     switch (ev.type) {
-    case TDK_EV_BTN_DOWN: press(m, TDK_SRC_BTN(ev.pin), 0); break;
+    case TDK_EV_BTN_DOWN: press(m, TDK_SRC_BTN(ev.pin), 0, now); break;
     case TDK_EV_BTN_UP: release(m, TDK_SRC_BTN(ev.pin)); break;
-    case TDK_EV_ENC_CW: press(m, TDK_SRC_CW(ev.pin), 1); release(m, TDK_SRC_CW(ev.pin)); break;
-    case TDK_EV_ENC_CCW: press(m, TDK_SRC_CCW(ev.pin), 1); release(m, TDK_SRC_CCW(ev.pin)); break;
+    case TDK_EV_ENC_CW: press(m, TDK_SRC_CW(ev.pin), 1, now); release(m, TDK_SRC_CW(ev.pin)); break;
+    case TDK_EV_ENC_CCW: press(m, TDK_SRC_CCW(ev.pin), 1, now); release(m, TDK_SRC_CCW(ev.pin)); break;
     default: break;
     }
 }
 
 void tdk_map_release_all(tdk_map_t *m)
 {
+    m->pend.active = 0;
     for (int s = 0; s < TDK_NSRC; s++) release(m, s);
 }

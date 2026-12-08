@@ -95,8 +95,50 @@ static void t_validate(void)
     setup(); cfg[0].name[0] = 0x07; cfg[0].name[1] = 0; assert(tdk_cfg_validate(cfg, err, sizeof err) == -1);
 }
 
+// ---- key matrix: 2 rows x 3 columns on pins 0,1 (rows) and 2,3,4 (columns)
+static uint8_t raw[TDK_MX_MAX];
+static void mxcfg(int mode)
+{
+    setup();
+    cfg[0].role = cfg[1].role = TDK_ROLE_MROW; cfg[0].peer = 0; cfg[1].peer = 1;
+    cfg[2].role = cfg[3].role = cfg[4].role = TDK_ROLE_MCOL; cfg[2].peer = 0; cfg[3].peer = 1; cfg[4].peer = 2;
+    tdk_input_init(&st, cfg); tdk_input_set_matrix(&st, mode, 5); memset(raw, 0, sizeof raw);
+}
+static void mticks(int n) { for (int i = 0; i < n; i++) tdk_input_matrix(&st, raw, cb, NULL); }
+static void t_matrix(void)
+{
+    mxcfg(TDK_MX_ROWS_DRIVEN);
+    char err[64];
+    assert(tdk_cfg_validate_matrix(cfg, TDK_MX_ROWS_DRIVEN, err, sizeof err) == 0);
+    tdk_mx_geom_t g; tdk_mx_geom(cfg, TDK_MX_ROWS_DRIVEN, &g);
+    assert(g.nr == 2 && g.nc == 3 && g.row_pin[1] == 1 && g.col_pin[2] == 4 && g.rows_driven);
+    tdk_mx_geom(cfg, TDK_MX_COLS_DRIVEN, &g); assert(!g.rows_driven);
+    // key (row 1, column 2) = bit 1*8+2, button index NPINS + 10; debounced like a button
+    raw[1] = 1 << 2; mticks(4); assert(nev == 0); mticks(1);
+    assert(nev == 1 && evs[0].type == TDK_EV_BTN_DOWN && evs[0].pin == TDK_NPINS + 10 && ((st.mx_pressed >> 10) & 1));
+    raw[1] = 0; mticks(5); assert(nev == 2 && evs[1].type == TDK_EV_BTN_UP && evs[1].pin == TDK_NPINS + 10 && st.mx_pressed == 0);
+    // a bounce shorter than the debounce time is nothing
+    nev = 0; for (int k = 0; k < 4; k++) { raw[0] = 1; mticks(3); raw[0] = 0; mticks(1); } assert(nev == 0);
+    // with diodes two keys at once are both reported
+    raw[0] = 1; raw[1] = 2; mticks(5); assert(nev == 2 && st.mx_pressed == ((1ULL << 0) | (1ULL << 9)));
+    // no diodes: a second key while one is held is ignored; two keys closed from the start give nothing
+    mxcfg(TDK_MX_NODIODE); nev = 0;
+    raw[0] = 1; mticks(5); assert(nev == 1 && evs[0].pin == TDK_NPINS + 0);
+    raw[1] = 2; mticks(10); assert(nev == 1);               // the second key never arrives
+    raw[0] = 0; mticks(5); assert(nev == 3 && evs[1].type == TDK_EV_BTN_UP && evs[1].pin == TDK_NPINS + 0 && evs[2].type == TDK_EV_BTN_DOWN && evs[2].pin == TDK_NPINS + 9);   // the first lets go; the other is alone now and is accepted
+    mxcfg(TDK_MX_NODIODE); nev = 0; raw[0] = 3; raw[1] = 1; mticks(20); assert(nev == 0);
+    // validation: numbers must start at 0 and have no gap; rows need columns; positions are used once
+    mxcfg(0); cfg[1].peer = 2; assert(tdk_cfg_validate_matrix(cfg, 0, err, sizeof err) != 0);
+    mxcfg(0); cfg[1].peer = 0; assert(tdk_cfg_validate_matrix(cfg, 0, err, sizeof err) != 0);
+    mxcfg(0); cfg[2].role = cfg[3].role = cfg[4].role = TDK_ROLE_UNUSED; assert(tdk_cfg_validate_matrix(cfg, 0, err, sizeof err) != 0);
+    mxcfg(0); cfg[0].peer = 9; assert(tdk_cfg_validate(cfg, err, sizeof err) != 0);
+    mxcfg(0); assert(tdk_cfg_validate_matrix(cfg, 7, err, sizeof err) != 0);
+    memset(cfg, 0, sizeof cfg); assert(tdk_cfg_validate_matrix(cfg, 0, err, sizeof err) == 0);   // no matrix at all is fine
+}
+
 int main(void)
 {
+    t_matrix();
     t_button_debounce(); t_button_invert_zero_debounce(); t_unused_ignored(); t_encoder(); t_analog(); t_validate();
     puts("input_core: all tests passed");
     return 0;

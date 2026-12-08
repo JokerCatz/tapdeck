@@ -27,6 +27,7 @@ void tdk_hid_init(tdk_hid_t *h, tdk_hid_emit_fn emit, void *ctx);
 void tdk_hid_set_mode(tdk_hid_t *h, int xbox);                  // 0 generic composite, 1 XInput; call right after init (a reset keeps it)
 void tdk_hid_press(tdk_hid_t *h, tdk_action_t a);
 void tdk_hid_release(tdk_hid_t *h, tdk_action_t a);
+void tdk_hid_mouse_move(tdk_hid_t *h, int dx, int dy, int wheel, int pan);   // relative movement / wheel steps (generic mode only; sent now)
 void tdk_hid_set_axis(tdk_hid_t *h, int axis, int16_t value);   // analog input; sent by the next tdk_hid_flush
 void tdk_hid_flush(tdk_hid_t *h);                               // call every ~10 ms: sends a gamepad snapshot if an analog axis moved
 void tdk_hid_resend_all(tdk_hid_t *h);                          // a host just subscribed: emit the current snapshot of every report

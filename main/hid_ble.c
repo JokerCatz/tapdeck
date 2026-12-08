@@ -36,6 +36,8 @@ static bool s_xb;             // XInput mode
 static QueueHandle_t s_q;
 static uint8_t s_own_addr_type;
 static char s_base_name[20];
+static uint8_t s_slot;   // host slot 0..2: each slot has its own address, so each computer keeps its own pairing
+void tdk_ble_set_slot(int slot) { s_slot = (uint8_t)slot; }
 static volatile bool s_resync, s_log;
 
 enum { K_INFO, K_MAP, K_CTRL, K_PROTO, K_MFR, K_MODEL, K_FW, K_PNP };
@@ -194,12 +196,14 @@ static void on_sync(void)
 {
     ble_hs_util_ensure_addr(0);
     ble_hs_id_infer_auto(0, &s_own_addr_type);
-    if (s_xb) {
-        // XInput mode is a different device to the hosts (other identity and descriptor), so it gets its own address: a host that knows the
-        // generic pad does not mix the two up, and each keeps its own pairing. Static random address derived from the public one.
+    const uint8_t tweak = (uint8_t)((s_xb ? 0x5A : 0) ^ (s_slot * 0x31));
+    if (tweak) {
+        // XInput mode is a different device to the hosts (other identity and descriptor), and so is every host slot above the first: each
+        // gets its own address, so a host that knows one does not mix it up with another, and each keeps its own pairing.
+        // Static random address derived from the public one.
         uint8_t a[6] = { 0 };
         ble_hs_id_copy_addr(BLE_ADDR_PUBLIC, a, NULL);
-        a[0] ^= 0x5A; a[5] |= 0xC0;
+        a[0] ^= tweak; a[5] |= 0xC0;
         if (ble_hs_id_set_rnd(a) == 0) s_own_addr_type = BLE_OWN_ADDR_RANDOM;
     }
     struct ble_hs_adv_fields f = { 0 };
@@ -210,11 +214,14 @@ static void on_sync(void)
     f.uuids128 = &tdk_cfg_svc_uuid; f.num_uuids128 = 1; f.uuids128_is_complete = 1;   // lets the config page filter the device chooser
     ble_gap_adv_set_fields(&f);
     struct ble_hs_adv_fields r = { 0 };
-    // Advertised name = configured name + "-" + last two bytes of the MAC, so several boards never look alike, even once renamed.
+    // The default name "tapdeck" is advertised with the last two MAC bytes ("tapdeck-2A32") so several fresh boards look different;
+    // a name the user typed is advertised exactly as typed.
     uint8_t mac[6] = { 0 };
     ble_hs_id_copy_addr(BLE_ADDR_PUBLIC, mac, NULL);
     static char full[32];
-    snprintf(full, sizeof full, "%s-%02X%02X", s_base_name, mac[1], mac[0]);
+    if (strcmp(s_base_name, "tapdeck") == 0) snprintf(full, sizeof full, "tapdeck-%02X%02X", mac[1], mac[0]);
+    else snprintf(full, sizeof full, "%s", s_base_name);
+    if (s_slot) { size_t l = strlen(full); snprintf(full + l, sizeof full - l, " %d", s_slot + 1); }   // slots 2 and 3 are told apart by name too
     ble_svc_gap_device_name_set(full);
     const char *name = full;
     r.name = (const uint8_t *)name; r.name_len = (uint8_t)strlen(name); r.name_is_complete = 1;

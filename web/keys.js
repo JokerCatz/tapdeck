@@ -32,7 +32,7 @@ export const XBOX_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'View', 'Menu', 'Xb
 
 export const ACTION_TYPES = [   // [type, id (dictionary key act.<id>)]
   [ACT.NONE, 'none'], [ACT.KEY, 'key'], [ACT.MOUSE, 'mouse'], [ACT.WHEEL, 'wheel'], [ACT.HWHEEL, 'hwheel'],
-  [ACT.CONSUMER, 'consumer'], [ACT.GP_BTN, 'gpbtn'], [ACT.GP_HAT, 'gphat'], [ACT.GP_AXIS, 'gpaxis'], [ACT.LAYER_GO, 'go'], [ACT.LAYER_STEP, 'step'],
+  [ACT.CONSUMER, 'consumer'], [ACT.GP_BTN, 'gpbtn'], [ACT.GP_HAT, 'gphat'], [ACT.GP_AXIS, 'gpaxis'], [ACT.LAYER_GO, 'go'], [ACT.LAYER_STEP, 'step'], [ACT.TYPE_TEXT, 'text'], [ACT.HOST, 'host'],   // 'text' and 'host' are offered in the Fn plane only
 ];
 
 const s8 = (p) => ((p & 0xFF) << 24) >> 24;
@@ -54,6 +54,8 @@ export function actionLabel(a) {
     case ACT.GP_AXIS: return ['LX', 'LY', 'RX', 'RY', 'LT', 'RT'][p >> 8] + (s8(p) < 0 ? '−' : '+');
     case ACT.FN: return 'Fn';
     case ACT.LAYER_STEP: return p ? '▶L' : 'L◀';
+    case ACT.HOST: return 'PC' + ((p & 3) + 1);
+    case ACT.TYPE_TEXT: return 'Txt' + ((p & 1) + 1);
     case ACT.LAYER_GO: return '→' + 'ABCD'[p & 3];
     default: return '?';
   }
