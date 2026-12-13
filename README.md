@@ -8,6 +8,19 @@ programming, no cables after the first flash. It can also **replace the guts of 
 
 Typical uses: rebuilding a TV / air-conditioner remote, a macro pad, a volume knob, a streaming deck, a one-handed keyboard, a custom game controller, an accessibility switch.
 
+## Supported boards
+
+Any ESP32 board with Bluetooth and 4 MB flash. The config page has a board picker that hides the pins your board does not have.
+
+| Chip | Boards in the picker | Status |
+|---|---|---|
+| **ESP32-C3** | Super Mini, Seeed XIAO ESP32C3, DevKitC-02, DevKitM-1 | tested (Super Mini most) |
+| **ESP32-S3** | S3 Super Mini, Seeed XIAO ESP32S3, Waveshare S3-Zero, DevKitC-1 | tested for Bluetooth configuration (Super Mini) |
+| **ESP32** (classic) | DevKitC V4, DOIT DevKit V1 (30 and 38 pin clones), WROVER / WROOM boards | tested for Bluetooth configuration |
+| ESP32-C6, ESP32-C5 | "Generic" only | builds, **never run** |
+
+Any other board of these chips works as "Generic" (all pins; you set the BOOT button and LED yourself, the page can find them for you). ESP8266 and ESP32-P4 cannot work (no Bluetooth radio).
+
 ## What it can do
 
 - **Inputs:** any free pin can be a button, one half of a rotary encoder, or an analog input (joystick, slider). Or build a **key matrix** of up to 8 × 8 = 64 keys, with or without diodes.
