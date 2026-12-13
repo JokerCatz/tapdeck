@@ -100,6 +100,15 @@ void tdk_map_tick(tdk_map_t *m, uint32_t now)
 void tdk_map_event(tdk_map_t *m, tdk_ev_t ev, uint32_t now)
 {
     if (ev.pin >= TDK_NBTN || (ev.type != TDK_EV_BTN_DOWN && ev.type != TDK_EV_BTN_UP && ev.pin >= TDK_NPINS)) return;
+    if (ev.pin < TDK_NPINS && m->cfg->pins[ev.pin].role == TDK_ROLE_SWITCH) {   // a selector switch position: it sets the layer, it is not a key
+        uint8_t bit = (uint8_t)(1u << (m->cfg->pins[ev.pin].peer & 3));
+        if (ev.type == TDK_EV_BTN_DOWN) m->sw_mask |= bit; else if (ev.type == TDK_EV_BTN_UP) m->sw_mask &= (uint8_t)~bit;
+        else return;
+        uint8_t l = 0;
+        for (uint8_t k = 1; k < TDK_NLAYERS; k++) if (m->sw_mask & (1u << k)) l = k;
+        m->layer = l;
+        return;
+    }
     switch (ev.type) {
     case TDK_EV_BTN_DOWN: press(m, TDK_SRC_BTN(ev.pin), 0, now); break;
     case TDK_EV_BTN_UP: release(m, TDK_SRC_BTN(ev.pin)); break;

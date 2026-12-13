@@ -1,7 +1,7 @@
 // tapdeck config page: UI. State lives in S; render() rebuilds the current tab, live frames only repaint classes (paintLive).
 // Rules that keep it phone-friendly: nothing asynchronous calls render() (live frames, timers, progress only patch nodes), text inputs only
 // mutate state and call markDirty(), strings come from t() (never glued together), data-t attributes are hooks for the scripted test.
-import { TARGET, cmpVersion, geom, setChip, CHIPS, chipName, UNTESTED_CHIPS, convertConfig, LED, COLOR_ORDERS, PINF, connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, MX, MX_MAX, NMKEY, NPINS, NBTN, srcBtn, NLAYERS, NPLANES, FN_PLANE, PIN_GPIO } from './tapdeck.js';
+import { TARGET, cmpVersion, geom, setChip, CHIPS, chipName, UNTESTED_CHIPS, convertConfig, LED, COLOR_ORDERS, PINF, connectBle, makeBackup, parseBackup, parseImage, ProtoError, ROLE, ACT, MX, MX_MAX, NMKEY, NPINS, NBTN, srcBtn, NLAYERS, NPLANES, FN_PLANE, PIN_GPIO, NIR, IR_DRAFT, irDescribe, parseIrFile, makeIrFile, cleanIrName } from './tapdeck.js';
 import { BOARDS } from './boards.js';
 import { KEYS, keyGroup, MODS, CONSUMER, AXES, MOUSE_BTNS, HAT, XBOX_BUTTONS, ACTION_TYPES, actionLabel } from './keys.js';
 import { t, setLang, getLang, detectLang, applyStatic, LANGS, LANG_NAMES } from './i18n.js';
@@ -28,7 +28,7 @@ const gpio = (i) => PIN_GPIO[i];
 // Hardware: the chip fixes the pin list; the picked board only hides the pins its headers do not have, and names the BOOT and LED pins.
 const noPull = (i) => !!(flags(i) & PINF.INPUT_ONLY);   // classic ESP32 GPIO34..39: no internal pull resistors
 const boardOf = (c) => BOARDS.find((b) => b.num === c.board && b.chip === c.chip) || null;   // null = generic (every pin of the chip)
-const reserved = (i) => { const c = S.cfg, g = gpio(i); return g === c.boot || (c.led.type !== LED.NONE && g === c.led.gpio); };   // BOOT and LED pins are never keys
+const reserved = (i) => { const c = S.cfg, g = gpio(i); return g === c.boot || (c.led.type !== LED.NONE && g === c.led.gpio) || g === c.irTx || g === c.irRx; };   // BOOT, LED and infrared pins are never keys
 const onBoard = (i) => { const b = boardOf(S.cfg); return !b || !b.pins || b.pins.some(([g]) => g === gpio(i)); };
 const selectable = (i) => !reserved(i) && onBoard(i);                                 // may be given a role
 const visible = (i) => !reserved(i) && (onBoard(i) || S.cfg.pins[i].role !== ROLE.UNUSED);   // listed (a pin already in use is always shown)
@@ -76,6 +76,7 @@ async function connect() {
       S.cfg = await S.dev.readConfig(); normalize(S.cfg); S.saved = clone(S.cfg);
       S.dev.onLive = onLive;
       await S.dev.monitor(true, +$('pull').value);
+      S.ir = null; loadIr();   // the infrared slots, in the background
     }
     markDirty();
     $('msg').className = '';
@@ -105,7 +106,7 @@ async function fetchLatest() {
 const imageFor = (L, chip) => (L && CHIPS[chip] ? (L.images ? L.images[CHIPS[chip].key] : chip === 5 ? L : null) || null : null);
 const updateAvailable = () => !!(S.latest && S.info && S.info.otaMax && imageFor(S.latest, S.info.chip) && cmpVersion(S.info.fw, S.latest.version) < 0);
 function onDisconnected() {
-  wizardStop(); S.wiz = null;
+  wizardStop(); S.wiz = null; irStop();
   S.dev = null; S.live = null; S.dirty = false; markDirty(); updateStatus();
   $('connect').style.display = ''; $('disconnect').style.display = 'none';
   $('intro').style.display = ''; $('app').style.display = 'none';
@@ -189,16 +190,19 @@ const chipCheck = (label, checked, on, tt) => h('label', { class: 'chipbtn' + (c
 const field = (label, ...ctl) => h('div', { class: 'row' }, h('label', { class: 'lab' }, label), ...ctl);
 
 // ---------- tabs ----------
-const TABS = ['hw', 'pins', 'layout', 'keys', 'device'];
+const TABS = ['hw', 'pins', 'layout', 'ir', 'keys', 'device'];
+const irTabOn = () => !!(S.info && S.info.nir && S.cfg && (S.cfg.irTx !== 255 || S.cfg.irRx !== 255));   // the infrared tab appears once the board has an infrared pin
+const tabsNow = () => TABS.filter((id) => id !== 'ir' || irTabOn());
 function render() {
   const nav = $('tabs');
   if (S.outdated) { nav.replaceChildren(); $('view').replaceChildren(firmwareCard()); return; }
-  nav.replaceChildren(...TABS.map((id) => h('button', { class: S.tab === id ? 'sel' : '', 'data-t': 'tab-' + id, onclick: () => { wizardStop(); S.wiz = null; S.tab = id; render(); } }, t('tab.' + id) + (id === 'device' && updateAvailable() ? ' •' : ''))));
+  if (S.tab === 'ir' && !irTabOn()) S.tab = 'hw';
+  nav.replaceChildren(...tabsNow().map((id) => h('button', { class: S.tab === id ? 'sel' : '', 'data-t': 'tab-' + id, onclick: () => { wizardStop(); S.wiz = null; S.tab = id; render(); } }, t('tab.' + id) + (id === 'device' && updateAvailable() ? ' •' : ''))));
   const keep = [...document.querySelectorAll('[data-keep]')].map((e) => [e.dataset.keep, e.scrollLeft, e.scrollTop]);
   const v = $('view');
   document.body.classList.toggle('has-sheet', S.tab === 'keys' && S.sel !== null);
-  v.replaceChildren(...[S.wiz ? viewWizard() : { hw: viewHardware, pins: viewPins, layout: viewLayout, keys: viewKeys, device: viewDevice }[S.tab]()].flat());
-  const nextTab = TABS[TABS.indexOf(S.tab) + 1];   // a guide through the steps: every view but the last ends with a way to the next one
+  v.replaceChildren(...[S.wiz ? viewWizard() : { hw: viewHardware, pins: viewPins, layout: viewLayout, ir: viewIr, keys: viewKeys, device: viewDevice }[S.tab]()].flat());
+  const nextTab = tabsNow()[tabsNow().indexOf(S.tab) + 1];   // a guide through the steps: every view but the last ends with a way to the next one
   if (!S.wiz && nextTab && S.tab !== 'keys') v.append(h('div', { class: 'row', style: 'margin-top:.75rem' }, h('button', { class: 'primary grow', 'data-t': 'next', onclick: () => { S.tab = nextTab; render(); scrollTo(0, 0); } }, t('guide.next', { tab: t('tab.' + nextTab) }))));
   for (const [k, l, tp] of keep) { const e = document.querySelector(`[data-keep="${k}"]`); if (e) { e.scrollLeft = l; e.scrollTop = tp; } }
   paintLive(); markDirty();
@@ -219,12 +223,12 @@ const findFn = (c) => buttonsOf(c).find((b) => c.keymap[0][srcBtn(b)].type === A
 function enforceFn(c, fn) {
   for (let l = 0; l < NPLANES; l++) for (let s = 0; s < c.keymap[l].length; s++) {
     const a = c.keymap[l][s];
-    if (a.type === ACT.RESERVED || a.type === ACT.FN || ((a.type === ACT.TYPE_TEXT || a.type === ACT.HOST) && l !== FN_PLANE)) c.keymap[l][s] = NONE();
+    if (a.type === ACT.RESERVED || a.type === ACT.FN || (a.type === ACT.IR && c.irTx === 255) || ((a.type === ACT.TYPE_TEXT || a.type === ACT.HOST) && l !== FN_PLANE)) c.keymap[l][s] = NONE();
   }
   const isBtn = new Set(buttonsOf(c));
   for (let l = 0; l < NPLANES; l++) for (let p = 0; p < NBTN; p++) {   // long presses: buttons only, Fn only on the layers, text and host only in the Fn plane, never on the Fn key itself
     const a = c.hold[l][p];
-    if (!isBtn.has(p) || p === fn || a.type === ACT.RESERVED || (a.type === ACT.FN && l === FN_PLANE) || ((a.type === ACT.TYPE_TEXT || a.type === ACT.HOST) && l !== FN_PLANE)) c.hold[l][p] = NONE();
+    if (!isBtn.has(p) || p === fn || a.type === ACT.RESERVED || (a.type === ACT.IR && c.irTx === 255) || (a.type === ACT.FN && l === FN_PLANE) || ((a.type === ACT.TYPE_TEXT || a.type === ACT.HOST) && l !== FN_PLANE)) c.hold[l][p] = NONE();
   }
   if (fn >= 0) for (let l = 0; l < NLAYERS; l++) c.keymap[l][srcBtn(fn)] = { type: ACT.FN, param: 0 };
 }
@@ -244,7 +248,12 @@ function setRole(i, role) {
     p[i].pull = noPull(i) ? 0 : +$('pull').value; p[i].invert = 0;   // same default as a button: follows the wiring choice
     pairEncoder(i, j);
   }
-  if (role === ROLE.BUTTON) setWiring(p[i], noPull(i) ? (+$('pull').value === 2 ? 'exthigh' : 'extlow') : +$('pull').value === 2 ? 'vcc' : 'gnd');
+  if (role === ROLE.SWITCH) {   // a selector switch position: the first layer (B, C, D) no other position selects
+    const free = [1, 2, 3].find((l) => !p.some((q, k) => k !== i && q.role === ROLE.SWITCH && q.peer === l));
+    if (free === undefined) { p[i].role = ROLE.UNUSED; say(t('pin.noLayerLeft'), 'err'); return; }
+    p[i].peer = free;
+  }
+  if (role === ROLE.BUTTON || role === ROLE.SWITCH) setWiring(p[i], noPull(i) ? (+$('pull').value === 2 ? 'exthigh' : 'extlow') : +$('pull').value === 2 ? 'vcc' : 'gnd');
   if (role === ROLE.ANALOG) { S.cfg.analog[i].target = S.cfg.analog[i].target || 1; S.cfg.analog[i].axis = 4; }
   else S.cfg.analog[i].target = 0;
   tidy();
@@ -265,7 +274,7 @@ function tidy() {
     const r = c.pins[i].role;
     if (r !== ROLE.BUTTON && r !== ROLE.ENC_A) for (let l = 0; l < NPLANES; l++) c.keymap[l][i] = NONE();
     if (r !== ROLE.ENC_A) for (let l = 0; l < NPLANES; l++) for (const s of [NPINS + i, 2 * NPINS + i]) c.keymap[l][s] = NONE();
-    if (r === ROLE.UNUSED || r === ROLE.ENC_B) c.layout.pos[i] = [0xFF, 0xFF];
+    if (r === ROLE.UNUSED || r === ROLE.ENC_B || r === ROLE.SWITCH) c.layout.pos[i] = [0xFF, 0xFF];
     if (r !== ROLE.ANALOG) c.analog[i].target = 0;
   }
   const nr = mxLines(ROLE.MROW).length, nc = mxLines(ROLE.MCOL).length;   // keys of rows / columns that are gone lose their action and cell
@@ -354,7 +363,7 @@ function matrixCard() {
   return card;
 }
 const readmeUrl = () => 'https://github.com/JokerCatz/tapdeck' + ({ 'zh-TW': '/blob/main/README.zh-TW.md', 'zh-CN': '/blob/main/README.zh-CN.md' }[getLang()] || '#readme');   // the guide, in the page's language
-function viewHardware() { return [h('p', { class: 'small', style: 'margin:0 0 .5rem' }, h('a', { href: readmeUrl(), target: '_blank', rel: 'noopener', 'data-t': 'readme-hw' }, t('help.readme'))), hardwareCard(), matrixCard()]; }
+function viewHardware() { return [h('p', { class: 'small', style: 'margin:0 0 .5rem' }, h('a', { href: readmeUrl(), target: '_blank', rel: 'noopener', 'data-t': 'readme-hw' }, t('help.readme'))), hardwareCard(), matrixCard(), irCard()]; }
 
 // ----- hardware: board, BOOT button, LED -----
 // The board picked here is only a mask over the chip's pins plus the BOOT / LED defaults; "generic" shows every pin and lets you set BOOT / LED by hand.
@@ -366,7 +375,7 @@ function freeReserved() {   // pins that became the BOOT or LED pin stop being k
 function applyBoard(num) {
   const c = S.cfg, b = BOARDS.find((x) => x.num === num && x.chip === c.chip) || null;
   c.board = b ? b.num : 0;
-  if (b) { c.boot = b.boot; c.led = { type: b.led.type, gpio: b.led.gpio, low: b.led.low, order: c.led.order }; }
+  if (b) { c.boot = b.boot; c.led = { ...c.led, type: b.led.type, gpio: b.led.gpio, low: b.led.low }; }
   freeReserved(); render();
 }
 function ledText(c) {
@@ -375,7 +384,7 @@ function ledText(c) {
 }
 function hardwareCard() {
   const c = S.cfg, b = boardOf(c), generic = !b;
-  const pinOpts = (extra, except) => [...extra, ...c.pins.map((q, i) => [gpio(i), 'GPIO' + p2(gpio(i))]).filter(([g], k) => (c.pins[k].role === ROLE.UNUSED || g === c.boot || g === c.led.gpio) && g !== except)];
+  const pinOpts = (extra, except) => [...extra, ...c.pins.map((q, i) => [gpio(i), 'GPIO' + p2(gpio(i))]).filter(([g], k) => (c.pins[k].role === ROLE.UNUSED || g === c.boot || g === c.led.gpio) && g !== except && g !== c.irTx && g !== c.irRx)];
   const card = h('div', { class: 'card', 'data-t': 'hw-card' }, h('h2', {}, t('hw.title')),
     UNTESTED_CHIPS.includes(c.chip) ? h('p', { class: 'small bad', 'data-t': 'hw-untested' }, t('hw.untested', { chip: chipName(c.chip) })) : '',
     field(t('hw.board'), sel([[0, t('hw.generic', { chip: chipName(c.chip) })], ...BOARDS.filter((x) => x.chip === c.chip).map((x) => [x.num, x.name])], c.board, (v) => applyBoard(+v), { 'data-t': 'board', class: 'grow' })),
@@ -391,6 +400,10 @@ function hardwareCard() {
       else card.append(field(t('hw.order'), sel(COLOR_ORDERS.map((o, k) => [k, o]), c.led.order, (v) => { c.led.order = +v; markDirty(); }, { 'data-t': 'hw-order' })));
     }
   }
+  if (c.led.type) card.append(h('div', { class: 'row', 'data-t': 'hw-led-blink' }, h('label', { class: 'lab' }, t('hw.ledShows')), h('div', { class: 'chips' },
+    chipCheck(t('hw.ledLayer'), c.led.layer, (v) => { c.led.layer = v; markDirty(); }, 'hw-led-layer'),
+    chipCheck(t('hw.ledFlash'), c.led.flash, (v) => { c.led.flash = v; markDirty(); }, 'hw-led-flash'),
+    chipCheck(t('hw.ledIdle'), c.led.idle, (v) => { c.led.idle = v; markDirty(); }, 'hw-led-idle'))));
   card.append(h('p', { class: 'small mute', style: 'margin:.25rem 0' }, generic ? t('hw.genericHelp') : t('hw.boardHelp')),
     h('div', { class: 'row stack' }, h('button', { 'data-t': 'hw-test', onclick: () => { S.wiz = { step: 'boot' }; render(); } }, t('hw.test'))));
   return card;
@@ -407,7 +420,7 @@ async function wizardBlink(gpioNo) {   // runs until wizardStop: high for 1 s, l
 async function wizardColor(gpioNo, which) {   // shows one primary colour sent as if the LED were GRB: what it looks like tells the real order
   try { await S.dev.ledTest(2, gpioNo, 0, which === 'r' ? 60 : 0, which === 'g' ? 60 : 0, 0, 8000); } catch (e) { sayErr(e); }
 }
-const wizPins = () => S.cfg.pins.map((q, i) => i).filter((i) => S.cfg.pins[i].role === ROLE.UNUSED && !noPull(i) && onBoard(i) && gpio(i) !== S.cfg.boot).map((i) => [gpio(i), 'GPIO' + p2(gpio(i))]);
+const wizPins = () => S.cfg.pins.map((q, i) => i).filter((i) => S.cfg.pins[i].role === ROLE.UNUSED && !noPull(i) && onBoard(i) && gpio(i) !== S.cfg.boot && gpio(i) !== S.cfg.irTx && gpio(i) !== S.cfg.irRx).map((i) => [gpio(i), 'GPIO' + p2(gpio(i))]);
 function viewWizard() {
   const w = S.wiz, c = S.cfg, back = () => { wizardStop(); S.wiz = null; render(); }, go = (step) => { wizardStop(); w.step = step; render(); };
   const head = h('div', { class: 'card' }, h('h2', {}, t('wiz.title')), h('p', { class: 'small mute', style: 'margin:0' }, t('wiz.intro')));
@@ -428,8 +441,8 @@ function viewWizard() {
     return [head, h('div', { class: 'card', 'data-t': 'wiz-led' }, h('h3', { class: 'sub' }, t('wiz.ledTitle')), h('p', {}, t('wiz.ledHelp')), pinPick,
       h('div', { class: 'row stack' },
         h('button', { class: 'primary', 'data-t': 'wiz-blink', onclick: () => { wizardStop(); w.run = true; wizardBlink(w.pin); render(); } }, w.run ? t('wiz.blinking') : t('wiz.blink')),
-        h('button', { 'data-t': 'wiz-high', onclick: () => { wizardStop(); c.led = { type: LED.GPIO, gpio: w.pin, low: false, order: c.led.order }; c.board = 0; freeReserved(); markDirty(); go('done'); } }, t('wiz.ansHigh')),
-        h('button', { 'data-t': 'wiz-low', onclick: () => { wizardStop(); c.led = { type: LED.GPIO, gpio: w.pin, low: true, order: c.led.order }; c.board = 0; freeReserved(); markDirty(); go('done'); } }, t('wiz.ansLow')),
+        h('button', { 'data-t': 'wiz-high', onclick: () => { wizardStop(); c.led = { ...c.led, type: LED.GPIO, gpio: w.pin, low: false }; c.board = 0; freeReserved(); markDirty(); go('done'); } }, t('wiz.ansHigh')),
+        h('button', { 'data-t': 'wiz-low', onclick: () => { wizardStop(); c.led = { ...c.led, type: LED.GPIO, gpio: w.pin, low: true }; c.board = 0; freeReserved(); markDirty(); go('done'); } }, t('wiz.ansLow')),
         h('button', { 'data-t': 'wiz-nothing', onclick: nextPin }, t('wiz.ansNothing')),
         h('button', { 'data-t': 'wiz-rgb', onclick: () => go('rgb') }, t('wiz.ansRgb')),
         h('button', { 'data-t': 'wiz-skip', onclick: () => go('done') }, t('wiz.skip')))), close];
@@ -457,7 +470,7 @@ function viewWizard() {
 
 function viewPins() {
   const c = S.cfg;
-  const roles = [[0, t('role.unused')], [1, t('role.button')], [2, t('role.encoder')], [4, t('role.analog')]];
+  const roles = [[0, t('role.unused')], [1, t('role.button')], [2, t('role.encoder')], [4, t('role.analog')], [7, t('role.switch')]];
   const strip = h('div', { id: 'strip', 'data-t': 'strip' }, c.pins.map((q, i) => !visible(i) ? null : h('button', { 'data-pin': i, 'data-kind': 'chip', 'aria-label': pinTitle(i),
     onclick: () => { const e = document.querySelector(`.pin[data-gpio="${gpio(i)}"]`); if (e) e.scrollIntoView({ block: 'center' }); } }, p2(gpio(i)))));
   const rows = c.pins.map((q, i) => {
@@ -481,11 +494,15 @@ function viewPins() {
 function pinBody(i) {
   const c = S.cfg, q = c.pins[i], b = [];
   b.push(field(t('pin.name'), h('input', { type: 'text', maxlength: 8, value: q.name, 'data-t': 'pin-name', oninput: (e) => { q.name = e.target.value.replace(/[^\x20-\x7e]/g, ''); markDirty(); } })));
-  if (q.role === ROLE.BUTTON) {
+  if (q.role === ROLE.BUTTON || q.role === ROLE.SWITCH) {
     const w = wiringOf(q), opts = [['gnd', t('wiring.gnd')], ['vcc', t('wiring.vcc')], ['extlow', t('wiring.extlow')], ['exthigh', t('wiring.exthigh')]].filter(([k]) => !noPull(i) || k.startsWith('ext'));
     if (w === 'custom') opts.push(['custom', t('wiring.custom')]);
     b.push(field(t('pin.wiring'), sel(opts, w, (v) => { if (v !== 'custom') { setWiring(q, v); markDirty(); } }, { 'data-t': 'pin-wiring' })));
     b.push(field(t('pin.debounce'), stepper(q.debounce, 0, 50, (v) => { q.debounce = v; markDirty(); }, 'debounce', 'ms')));
+  }
+  if (q.role === ROLE.SWITCH) {   // which layer this position selects; picking one another position has swaps them
+    b.push(field(t('pin.selects'), sel([1, 2, 3].map((l) => [l, layerName(l)]), q.peer, (v) => { const o = c.pins.find((x, k) => k !== i && x.role === ROLE.SWITCH && x.peer === +v); if (o) o.peer = q.peer; q.peer = +v; markDirty(); render(); }, { 'data-t': 'switch-layer' })));
+    b.push(h('p', { class: 'small mute', style: 'margin:0' }, t('pin.switchHelp')));
   }
   if (q.role === ROLE.ENC_A) {
     b.push(field(t('pin.pull'), sel([[1, t('pull.up')], [2, t('pull.down')], [0, t('pull.none')]].filter(([v]) => !noPull(i) || v === 0), q.pull, (v) => { q.pull = +v; c.pins[q.peer].pull = +v; markDirty(); }, { 'data-t': 'pin-pull' })));
@@ -527,7 +544,7 @@ function analogBody(i) {
 function viewLayout() {
   const L = S.cfg.layout, pins = S.cfg.pins;
   const mxb = buttonsOf(S.cfg).filter((b) => b >= NPINS);
-  const placeable = pins.map((q, i) => i).filter((i) => pins[i].role !== ROLE.UNUSED && pins[i].role !== ROLE.ENC_B && pins[i].role !== ROLE.MROW && pins[i].role !== ROLE.MCOL).concat(mxb);
+  const placeable = pins.map((q, i) => i).filter((i) => pins[i].role !== ROLE.UNUSED && pins[i].role !== ROLE.ENC_B && pins[i].role !== ROLE.SWITCH && pins[i].role !== ROLE.MROW && pins[i].role !== ROLE.MCOL).concat(mxb);
   const placed = (i) => L.pos[i][0] !== 0xFF;
   const at = (c, r) => placeable.find((i) => L.pos[i][0] === c && L.pos[i][1] === r);
   const resize = (cols, rows) => {
@@ -667,6 +684,13 @@ function paramFields(a, set) {
     body.push(field(t('text.slot'), seg([[0, '1'], [1, '2']], slot, (v) => set(ACT.TYPE_TEXT, +v), 'text-slot')));
     body.push(field(t('text.text'), h('textarea', { rows: 3, maxlength: 127, spellcheck: false, autocapitalize: 'off', autocomplete: 'off', 'data-t': 'text-input', oninput: (e) => { const v = e.target.value.replace(/[^\x20-\x7e]/g, ''); if (v !== e.target.value) e.target.value = v; c.text[slot] = v; markDirty(); } }, c.text[slot])));
     body.push(h('p', { class: 'small mute', style: 'margin:0' }, t('text.help')));
+  } else if (a.type === ACT.IR) {
+    const slot = p & 0xFF, rep = p >> 8, list = S.ir && S.ir.list, known = [0, 12, 20, 50];
+    const opts = Array.from({ length: NIR }, (_, k) => [k, String(k + 1) + (list && list[k] && list[k].n ? ' · ' + list[k].name : '')]);
+    body.push(field(t('ir.slot'), sel(opts, slot, (v) => set(ACT.IR, (rep << 8) | +v), { 'data-t': 'act-param' })));
+    if (list && !(list[slot] && list[slot].n)) body.push(h('p', { class: 'small bad', 'data-t': 'ir-slot-empty' }, t('ir.slotEmpty')));
+    body.push(field(t('ir.repeat'), sel([[0, t('ir.once')], ...known.slice(1).map((v) => [v, t('ir.every', { ms: v * 10 })]), ...(known.includes(rep) ? [] : [[rep, t('ir.every', { ms: rep * 10 })]])], rep, (v) => set(ACT.IR, (+v << 8) | slot), { 'data-t': 'ir-repeat' })));
+    body.push(h('p', { class: 'small mute', style: 'margin:0' }, t('ir.repeatHelp')));
   } else if (a.type === ACT.LAYER_STEP) {
     body.push(field(t('layer.which'), sel([[0, t('step.prev')], [1, t('step.next')]], p & 1, (v) => set(ACT.LAYER_STEP, +v), { 'data-t': 'act-param' })));
   }
@@ -678,7 +702,7 @@ function editor() {
     a.type = type; a.param = param & 0xFFFF; render(); };
   if (sel0.pin === findFn(c)) return h('div', { class: 'sheet', 'data-t': 'editor' }, h('div', { class: 'sh' }, h('b', {}, pinTitle(sel0.pin)), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')), h('p', {}, t('keys.isFn')));
   const body = paramFields(a, set);
-  const typeSel = sel(ACTION_TYPES.filter(([ty]) => (ty !== ACT.TYPE_TEXT && ty !== ACT.HOST) || S.layer === FN_PLANE).map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
+  const typeSel = sel(ACTION_TYPES.filter(([ty]) => actionOffered(ty)).map(([ty, id]) => [ty, t('act.' + id)]), a.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'act-type' });
   return h('div', { class: 'sheet', 'data-t': 'editor' },
     h('div', { class: 'sh' }, h('b', {}, t('keys.editing', { pin: pinTitle(sel0.pin), layer: layerName(S.layer) })), h('button', { 'data-t': 'editor-close', 'aria-label': t('msg.close'), onclick: () => { S.sel = null; render(); } }, '✕')),
     enc ? seg([['cw', '↻ ' + t('keys.cw')], ['ccw', '↺ ' + t('keys.ccw')]], sel0.dir, (d) => { S.sel = { pin: sel0.pin, dir: d }; render(); }, 'dir') : '',
@@ -690,7 +714,7 @@ function holdSection(sel0, src, enc) {
   const c = S.cfg, pin = sel0.pin;
   if (enc) return '';
   const hd = c.hold[S.layer][pin], set = (type, param) => { hd.type = type; hd.param = param & 0xFFFF; render(); };
-  const types = ACTION_TYPES.filter(([ty]) => (ty !== ACT.TYPE_TEXT && ty !== ACT.HOST) || S.layer === FN_PLANE);
+  const types = ACTION_TYPES.filter(([ty]) => actionOffered(ty));
   if (S.layer !== FN_PLANE) types.splice(1, 0, [ACT.FN, 'fn']);
   const typeSel = sel(types.map(([ty, id]) => [ty, t('act.' + id)]), hd.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'hold-type' });
   const out = [h('h3', { class: 'sub' }, t('hold.title')), h('p', { class: 'small mute', style: 'margin:0' }, t('hold.help')), field(t('hold.action'), typeSel)];
@@ -700,7 +724,157 @@ function holdSection(sel0, src, enc) {
   }
   return out;
 }
-const defaults = { [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_GO]: 1, [ACT.LAYER_STEP]: 1, [ACT.TYPE_TEXT]: 0, [ACT.HOST]: 1, [ACT.FN]: 0 };
+const actionOffered = (ty) => ((ty !== ACT.TYPE_TEXT && ty !== ACT.HOST) || S.layer === FN_PLANE) && (ty !== ACT.IR || S.cfg.irTx !== 255);   // text and host only in the Fn plane; IR needs a transmit pin
+const defaults = { [ACT.IR]: 0, [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_GO]: 1, [ACT.LAYER_STEP]: 1, [ACT.TYPE_TEXT]: 0, [ACT.HOST]: 1, [ACT.FN]: 0 };
+
+// ----- infrared: the two pins (Hardware tab) and the signals (Infrared tab) -----
+// The pins: a transmit pin drives the infrared LED (usually through a transistor); a receiver on the other pin is only used to learn signals.
+// Circuit sketches: the same in every language (parts and pin names are not translated).
+const IR_WIRING = `short range
+ pin --[100R]--|>|-- GND   (IR LED)
+
+longer range
+ 3.3V --[47R]--|>|--+
+                    C
+ pin --[1k]---------B  NPN
+              |     E
+            [10k]   |
+              |     |
+             GND---GND
+
+receiver (VS1838B, dome to you)
+ OUT   GND   VCC
+  |     |     |
+ pin   GND   3.3V
+
+status LED
+ pin --[330R..1k]--|>|-- GND`;
+function irCard() {
+  const c = S.cfg;
+  const free = (noInput) => c.pins.map((q, i) => i).filter((i) => (c.pins[i].role === ROLE.UNUSED || gpio(i) === c.irTx || gpio(i) === c.irRx) && onBoard(i) && gpio(i) !== c.boot && !(c.led.type && gpio(i) === c.led.gpio) && !(noInput && noPull(i)));
+  const opts = (noInput, other) => [[255, t('hw.none')], ...free(noInput).filter((i) => gpio(i) !== other).map((i) => [gpio(i), 'GPIO' + p2(gpio(i))])];
+  const card = h('div', { class: 'card', 'data-t': 'ir-card' }, h('h2', {}, t('ir.hwTitle')), h('p', { class: 'small mute', style: 'margin:0' }, t('ir.hwHelp')));
+  card.append(field(t('ir.txPin'), sel(opts(true, c.irRx), c.irTx, (v) => { c.irTx = +v; tidy(); markDirty(); render(); }, { 'data-t': 'hw-ir-tx' })),
+    field(t('ir.rxPin'), sel(opts(false, c.irTx), c.irRx, (v) => { c.irRx = +v; tidy(); markDirty(); render(); }, { 'data-t': 'hw-ir-rx' })),
+    h('p', { class: 'small mute', style: 'margin:0' }, t('ir.pinHelp')),
+    h('details', { 'data-t': 'ir-wiring' }, h('summary', {}, t('ir.wiringTitle')),
+      h('pre', { class: 'wiring small' }, IR_WIRING),
+      h('p', { class: 'small mute' }, t('ir.wiringTx')), h('p', { class: 'small mute' }, t('ir.wiringOrig')),
+      h('p', { class: 'small mute' }, t('ir.wiringRx')), h('p', { class: 'small mute' }, t('ir.wiringLed')),
+      h('p', { class: 'small mute' }, t('ir.wiringPower'))));
+  return card;
+}
+
+const IRS = () => S.ir || (S.ir = { list: null, busy: false, error: '', learn: { state: 'idle' }, timer: null });
+function irStop() { const ir = S.ir; if (ir && ir.timer) { clearTimeout(ir.timer); ir.timer = null; } if (ir) ir.learn = { state: 'idle' }; }
+async function loadIr() {
+  if (!S.dev || !S.info || !S.info.nir) return;
+  const ir = IRS(); if (ir.busy) return;
+  ir.busy = true; ir.error = '';
+  try {
+    const list = [];
+    for (let k = 0; k < S.info.nir; k++) { const m = await S.dev.irGet(k); list.push({ ...m, desc: m.n ? irDescribe(m.raw) : '' }); }
+    ir.list = list;
+  } catch (e) { ir.error = errText(e); }
+  ir.busy = false; paintIr();
+}
+function paintIr() { const b = $('irbox'); if (b) b.replaceChildren(...irBody()); }   // the infrared tab repaints itself: no render() from the background
+function viewIr() { if (S.dev && S.info.nir && !IRS().list && !IRS().busy) loadIr(); return [h('div', { id: 'irbox', 'data-t': 'ir-box' }, irBody())]; }
+
+function irLearnCard() {
+  const c = S.cfg, ir = IRS(), L = ir.learn, rxOk = !!S.saved && S.saved.irRx !== 255, txOk = !!S.saved && S.saved.irTx !== 255;
+  const card = h('div', { class: 'card', 'data-t': 'ir-learn-card' }, h('h2', {}, t('ir.learnTitle')));
+  if (L.state === 'wait') {
+    card.append(h('p', { 'data-t': 'ir-listening' }, t('ir.listening')), h('div', { class: 'row stack' }, h('button', { 'data-t': 'ir-cancel', onclick: cancelLearn }, t('ir.cancel'))));
+  } else if (L.state === 'got') {
+    const used = (k) => ir.list && ir.list[k] && ir.list[k].n;
+    card.append(h('p', { 'data-t': 'ir-got' }, t('ir.got', { n: L.raw.length, desc: L.desc })),
+      field(t('ir.name'), h('input', { type: 'text', maxlength: 15, value: L.name, 'data-t': 'ir-name', oninput: (e) => { L.name = cleanIrName(e.target.value); } })),
+      field(t('ir.saveTo'), sel(Array.from({ length: NIR }, (_, k) => [k, String(k + 1) + (used(k) ? ' · ' + ir.list[k].name : '')]), L.slot, (v) => { L.slot = +v; }, { 'data-t': 'ir-slot-pick' })),
+      h('div', { class: 'row stack' }, h('button', { class: 'primary', 'data-t': 'ir-save', onclick: saveLearned }, t('ir.save')),
+        txOk ? h('button', { 'data-t': 'ir-test-draft', onclick: () => S.dev.irSend(IR_DRAFT).then(() => say(t('ir.sent'), 'ok', 1500)).catch(sayErr) }, t('ir.test')) : '',
+        h('button', { 'data-t': 'ir-discard', onclick: () => { ir.learn = { state: 'idle' }; paintIr(); } }, t('ir.discard'))));
+  } else {
+    if (L.state === 'gaveup') card.append(h('p', { class: 'small bad', 'data-t': 'ir-gaveup' }, t('ir.gaveUp')));
+    card.append(h('p', { class: 'small mute', style: 'margin:0' }, t('ir.learnHelp')),
+      h('div', { class: 'row stack' }, h('button', { class: 'primary', 'data-t': 'ir-learn', disabled: !rxOk || (c.irRx !== S.saved.irRx), onclick: startLearn }, t('ir.learn'))));
+  }
+  return card;
+}
+async function startLearn() {
+  const ir = IRS();
+  try { await S.dev.irLearn(true); } catch (e) { sayErr(e); return; }
+  ir.learn = { state: 'wait' }; paintIr();
+  const poll = async () => {
+    ir.timer = null;
+    if (!S.dev || ir.learn.state !== 'wait') return;
+    try {
+      const st = await S.dev.irPoll();
+      if (st.state === 2) {
+        const m = await S.dev.irGet(IR_DRAFT), list = ir.list || [], free = list.findIndex((x) => !x.n);
+        const slot = free < 0 ? 0 : free;
+        ir.learn = { state: 'got', raw: m.raw, desc: irDescribe(m.raw), slot, name: t('ir.defaultName', { n: slot + 1 }) };
+        paintIr(); return;
+      }
+      if (st.state === 3 || st.state === 0) { ir.learn = { state: st.state === 3 ? 'gaveup' : 'idle' }; paintIr(); return; }
+    } catch (e) { ir.learn = { state: 'idle' }; paintIr(); sayErr(e); return; }
+    ir.timer = setTimeout(poll, 400);
+  };
+  ir.timer = setTimeout(poll, 400);
+}
+async function cancelLearn() { const ir = IRS(); if (ir.timer) { clearTimeout(ir.timer); ir.timer = null; } ir.learn = { state: 'idle' }; try { await S.dev.irLearn(false); } catch (e) { /* ignore */ } paintIr(); }
+async function saveLearned() {
+  const ir = IRS(), L = ir.learn, name = cleanIrName(L.name) || t('ir.defaultName', { n: L.slot + 1 });
+  if (ir.list && ir.list[L.slot] && ir.list[L.slot].n && !confirm(t('ir.overwrite', { n: L.slot + 1, name: ir.list[L.slot].name }))) return;
+  try {
+    await S.dev.irSave(L.slot, name);
+    if (ir.list) ir.list[L.slot] = { slot: L.slot, n: L.raw.length, carrier: 38, name, raw: L.raw, desc: L.desc };
+    ir.learn = { state: 'idle' }; paintIr(); say(t('ir.saved', { n: L.slot + 1 }), 'ok', 2500);
+  } catch (e) { sayErr(e); }
+}
+function irSlotsCard() {
+  const ir = IRS(), txOk = !!S.saved && S.saved.irTx !== 255, card = h('div', { class: 'card', 'data-t': 'ir-slots' }, h('h2', {}, t('ir.slotsTitle')));
+  if (ir.error) card.append(h('p', { class: 'small bad' }, ir.error));
+  if (!ir.list) { card.append(h('p', { class: 'mute' }, t('ir.loading'))); return card; }
+  for (const m of ir.list) {
+    card.append(h('div', { class: 'row irslot', 'data-t': 'ir-slot', 'data-slot': m.slot },
+      h('b', { class: 'num' }, String(m.slot + 1)),
+      m.n ? h('span', { class: 'grow' }, h('span', {}, m.name), ' ', h('span', { class: 'small mute' }, `${m.desc} · ${m.carrier ? m.carrier + ' kHz' : t('ir.noCarrier')}`)) : h('span', { class: 'grow mute' }, t('ir.empty')),
+      m.n && txOk ? h('button', { 'data-t': 'ir-send', onclick: () => S.dev.irSend(m.slot).then(() => say(t('ir.sent'), 'ok', 1500)).catch(sayErr) }, t('ir.send')) : '',
+      m.n ? h('button', { class: 'danger', 'data-t': 'ir-del', onclick: async () => { try { await S.dev.irDelete(m.slot); ir.list[m.slot] = { slot: m.slot, n: 0, carrier: 0, name: '', raw: [], desc: '' }; paintIr(); } catch (e) { sayErr(e); } } }, t('ir.delete')) : ''));
+  }
+  return card;
+}
+function irFileCard() {
+  const ir = IRS();
+  return h('div', { class: 'card' }, h('h2', {}, t('ir.fileTitle')), h('p', { class: 'small mute', style: 'margin:0' }, t('ir.fileHelp')),
+    h('div', { class: 'row stack' },
+      h('button', { 'data-t': 'ir-export', disabled: !(ir.list && ir.list.some((m) => m.n)), onclick: () => { const blob = new Blob([makeIrFile(ir.list.filter((m) => m.n).map((m) => ({ name: m.name, carrier: m.carrier, raw: m.raw })))], { type: 'application/json' }); h('a', { href: URL.createObjectURL(blob), download: `tapdeck-ir-${S.cfg.name || 'board'}.json` }).click(); } }, t('ir.export')),
+      h('button', { 'data-t': 'ir-import', disabled: !ir.list, onclick: () => $('irfile').click() }, t('ir.import'))));
+}
+function irBody() {
+  const c = S.cfg, dirtyPins = !!S.saved && (c.irTx !== S.saved.irTx || c.irRx !== S.saved.irRx);
+  return [h('div', { class: 'card' }, h('p', { class: 'small mute', style: 'margin:0' }, t('ir.intro')),
+      c.irTx === 255 ? h('p', { class: 'small bad', 'data-t': 'ir-notx' }, t('ir.noTx')) : '',
+      c.irRx === 255 ? h('p', { class: 'small mute', 'data-t': 'ir-norx' }, t('ir.noRx')) : '',
+      dirtyPins ? h('p', { class: 'small bad', 'data-t': 'ir-unsaved' }, t('ir.saveFirst')) : ''),
+    irLearnCard(), irSlotsCard(), irFileCard()];
+}
+// Signals from a file go into the first free slots, one after another (the board is written slot by slot).
+async function importIrText(text) {
+  const ir = IRS(), sigs = parseIrFile(text);
+  if (!ir.list) throw new Error('the slots are not loaded yet');
+  const free = ir.list.filter((m) => !m.n).map((m) => m.slot);
+  if (sigs.length > free.length) say(t('ir.importFull', { n: sigs.length, free: free.length }), 'err', 0);
+  let done = 0;
+  for (const sg of sigs.slice(0, free.length)) {
+    const slot = free[done];
+    await S.dev.irWrite(slot, sg.name, sg.carrier, sg.raw);
+    ir.list[slot] = { slot, n: sg.raw.length, carrier: sg.carrier, name: sg.name, raw: sg.raw, desc: irDescribe(sg.raw) };
+    done++;
+  }
+  paintIr(); return done;
+}
 
 // ----- device -----
 function viewDevice() {
@@ -806,6 +980,12 @@ function start() {
     catch (x) { S.update = null; say(t('msg.badFile', { err: x.message }), 'err', 0); }
     render();
   };
+  $('irfile').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { const n = await importIrText(await f.text()); say(t('ir.imported', { n }), 'ok', 4000); }
+    catch (x) { say(t('msg.badFile', { err: x.message }), 'err', 0); }
+  };
+  S.importIr = importIrText;   // for the scripted test (a real file chooser cannot be driven from it)
   $('restorefile').onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     try {

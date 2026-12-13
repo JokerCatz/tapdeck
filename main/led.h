@@ -8,6 +8,9 @@
 void tdk_led_config(uint8_t type, uint8_t gpio, uint8_t flags);
 // The status pattern: a burst of n quick flashes every 10 s (n = layer + 1, or 5 in XInput mode), colour per layer on a WS2812.
 void tdk_led_status(int64_t now_ms, int layer, int xinput);
+// Event patterns (flags TDK_LEDF_*): after a layer change 1 long + (layer + 1) short flashes; one short flash when a key sends something.
+void tdk_led_event_layer(int64_t now_ms, int layer);
+void tdk_led_event_flash(int64_t now_ms);
 // Slow blinks at power-up for host slots 2 and 3.
 void tdk_led_blink(int times);
 // Config-page test, runs for duration_ms then lets go of the pin and the status pattern resumes. mode 1: drive the GPIO to `level`

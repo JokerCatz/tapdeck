@@ -18,6 +18,7 @@
 #include "cfg_ble.h"
 #include "ota_hw.h"
 #include "led.h"
+#include "ir.h"
 
 #define FACTORY_RESET_MS 10000
 #define URL_HOLD_MS 3000      // hold BOOT this long (and let go before the factory reset time): types the config page address, whatever the config says
@@ -39,8 +40,11 @@ static uint32_t reserved_pins(const tdk_config_t *c)
 {
     uint32_t m = 0;
     int b = c->boot_gpio == 0xFF ? -1 : idx_of(c->boot_gpio), l = c->led_type == TDK_LED_NONE ? -1 : idx_of(c->led_gpio);
+    int t = c->ir_tx_gpio == 0xFF ? -1 : idx_of(c->ir_tx_gpio), r = c->ir_rx_gpio == 0xFF ? -1 : idx_of(c->ir_rx_gpio);
     if (b >= 0) m |= 1u << b;
     if (l >= 0) m |= 1u << l;
+    if (t >= 0) m |= 1u << t;
+    if (r >= 0) m |= 1u << r;
     return m;
 }
 
@@ -51,6 +55,8 @@ static void sink_press(void *ctx, tdk_action_t a)
     (void)ctx;
     if (a.type == TDK_ACT_HOST) { if (a.param < TDK_NHOSTS && a.param != tdk_store_host()) { tdk_store_set_host(a.param); s_restart_req = 1; } return; }   // handled by the main loop
     if (a.type == TDK_ACT_TYPE_TEXT) { if (!g_hid.xbox && a.param < TDK_NTEXT) tdk_typer_start(&g_typer, g_cfg.text[a.param]); return; }   // typed by the main loop
+    tdk_led_event_flash(esp_timer_get_time() / 1000);   // a key sent something (if the config asks for the flash)
+    if (a.type == TDK_ACT_IR) { tdk_ir_press((uint8_t)(a.param & 0xFF), (uint8_t)(a.param >> 8)); return; }
     tdk_hid_press(&g_hid, a);
 }
 // analog -> mouse / wheel / keys (analog_out.c): the latest deflection per pin, and the state of each
@@ -87,7 +93,7 @@ static void analog_step(int64_t now)
     if (dx || dy || wh || pan) tdk_hid_mouse_move(&g_hid, dx, dy, wh, pan);
 }
 
-static void sink_release(void *ctx, tdk_action_t a) { (void)ctx; tdk_hid_release(&g_hid, a); }
+static void sink_release(void *ctx, tdk_action_t a) { (void)ctx; if (a.type == TDK_ACT_IR) tdk_ir_release(); else tdk_hid_release(&g_hid, a); }
 static void hid_emit(void *ctx, uint8_t id, const uint8_t *d, uint8_t len) { (void)ctx; tdk_ble_send(id, d, len); }
 
 // BOOT button (the GPIO the config names; none = this part is off): held 3..10 s then let go = type the config page address, held 10 s =
@@ -111,6 +117,7 @@ static void factory_reset_task(void *arg)
         if (held >= FACTORY_RESET_MS) {
             ESP_LOGW(TAG, "factory reset");
             tdk_store_reset();
+            tdk_ir_erase_all();
             tdk_ble_clear_bonds();
             tdk_led_blink(4);
             esp_restart();
@@ -219,6 +226,8 @@ void app_main(void)
     if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) { nvs_flash_erase(); nvs_flash_init(); }
     int rc = tdk_store_load(&g_cfg);
     tdk_led_config(g_cfg.led_type, g_cfg.led_gpio, g_cfg.led_flags);
+    tdk_ir_init();
+    tdk_ir_config(g_cfg.ir_tx_gpio, g_cfg.ir_rx_gpio);
     s_boot_gpio = g_cfg.boot_gpio;
     tdk_hw_reserve(reserved_pins(&g_cfg));
     ESP_LOGI(TAG, "config: %s, device name \"%s\"", rc == TDK_STORE_OK ? "loaded" : rc == TDK_STORE_DEFAULT ? "defaults (none stored)" : "defaults (stored one was corrupt)", g_cfg.device_name);
@@ -248,6 +257,7 @@ void app_main(void)
     tdk_ble_log_reports(true);
 #endif
     bool was_session = false;
+    int last_layer = 0;
     int64_t next_live = 0;
     uint32_t last_live_lv = 0, last_live_pr = 0;
     uint64_t last_live_mx = 0;
@@ -265,6 +275,7 @@ void app_main(void)
             tdk_hw_reserve(reserved_pins(&s_cfgbuf[nxt]));
             tdk_hw_reconfigure(s_cfgbuf[nxt].pins, s_cfgbuf[nxt].mx_mode, s_cfgbuf[nxt].mx_debounce);
             tdk_led_config(s_cfgbuf[nxt].led_type, s_cfgbuf[nxt].led_gpio, s_cfgbuf[nxt].led_flags);
+            tdk_ir_config(s_cfgbuf[nxt].ir_tx_gpio, s_cfgbuf[nxt].ir_rx_gpio);
             s_boot_gpio = s_cfgbuf[nxt].boot_gpio;
             s_curcfg = nxt;
             tdk_map_init(&g_map, &g_cfg, (tdk_sink_t){ sink_press, sink_release, NULL });
@@ -314,6 +325,7 @@ void app_main(void)
             tdk_action_t ta; int tp;
             if (tn >= next_type && tdk_typer_step(&g_typer, &ta, &tp)) { if (tp) tdk_hid_press(&g_hid, ta); else tdk_hid_release(&g_hid, ta); next_type = tn + 20; }
         }
+        if (g_map.layer != last_layer) { last_layer = g_map.layer; tdk_led_event_layer(esp_timer_get_time() / 1000, last_layer); }   // 1 long + (layer + 1) short
         // Status LED: off, except a burst of quick flashes every 10 s: 1..4 = layer A..D, 5 = XInput mode.
         tdk_led_service(esp_timer_get_time() / 1000);
         if (!tdk_led_testing()) tdk_led_status(esp_timer_get_time() / 1000, g_map.layer, boot_mode == 1);

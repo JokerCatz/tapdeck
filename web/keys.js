@@ -32,7 +32,7 @@ export const XBOX_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'View', 'Menu', 'Xb
 
 export const ACTION_TYPES = [   // [type, id (dictionary key act.<id>)]
   [ACT.NONE, 'none'], [ACT.KEY, 'key'], [ACT.MOUSE, 'mouse'], [ACT.WHEEL, 'wheel'], [ACT.HWHEEL, 'hwheel'],
-  [ACT.CONSUMER, 'consumer'], [ACT.GP_BTN, 'gpbtn'], [ACT.GP_HAT, 'gphat'], [ACT.GP_AXIS, 'gpaxis'], [ACT.LAYER_GO, 'go'], [ACT.LAYER_STEP, 'step'], [ACT.TYPE_TEXT, 'text'], [ACT.HOST, 'host'],   // 'text' and 'host' are offered in the Fn plane only
+  [ACT.CONSUMER, 'consumer'], [ACT.GP_BTN, 'gpbtn'], [ACT.GP_HAT, 'gphat'], [ACT.GP_AXIS, 'gpaxis'], [ACT.LAYER_GO, 'go'], [ACT.LAYER_STEP, 'step'], [ACT.IR, 'ir'], [ACT.TYPE_TEXT, 'text'], [ACT.HOST, 'host'],   // 'ir' is offered when the board has an infrared transmit pin; 'text' and 'host' are offered in the Fn plane only
 ];
 
 const s8 = (p) => ((p & 0xFF) << 24) >> 24;
@@ -50,6 +50,7 @@ export function actionLabel(a) {
     case ACT.HWHEEL: return s8(p) > 0 ? 'Whl→' : 'Whl←';
     case ACT.CONSUMER: return (CONSUMER.find((c) => c[0] === p) || [0, '', '0x' + p.toString(16)])[2];
     case ACT.GP_BTN: return 'GP' + p;
+    case ACT.IR: return 'IR' + ((p & 0xFF) + 1) + (p >> 8 ? '⟳' : '');
     case ACT.GP_HAT: return 'Hat' + HAT.map(([b, c]) => (p & b ? c : '')).join('');
     case ACT.GP_AXIS: return ['LX', 'LY', 'RX', 'RY', 'LT', 'RT'][p >> 8] + (s8(p) < 0 ? '−' : '+');
     case ACT.FN: return 'Fn';

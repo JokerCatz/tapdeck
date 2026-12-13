@@ -1,6 +1,7 @@
 // node web/test.mjs [blob.bin]: codec round trip and a cross-check against a blob produced by the firmware's own C code.
 import fs from 'node:fs';
-import { MIGRATIONS, DEFAULT_TEXT, decodeConfig, encodeConfig, emptyConfig, makeBackup, parseBackup, crc32, CFG_SIZE, Device, ProtoError, ACT, ROLE, parseImage, CHIPS, geom, convertConfig, setChip, LED } from './tapdeck.js';
+import { MIGRATIONS, DEFAULT_TEXT, decodeConfig, encodeConfig, emptyConfig, makeBackup, parseBackup, crc32, CFG_SIZE, Device, ProtoError, ACT, ROLE, parseImage, CHIPS, geom, convertConfig, setChip, LED, irDescribe, parseIrFile, makeIrFile, cleanIrName, IR_DRAFT, NIR } from './tapdeck.js';
+import { mockDevice } from './mock.js';
 import { BOARDS } from './boards.js';
 import { detectLang } from './i18n.js';
 let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++; };
@@ -11,7 +12,7 @@ ok(crc32(new TextEncoder().encode('123456789')) === 0xCBF43926, 'crc32 check val
 const toV5 = (b6) => {
   const g = geom(b6[3]), n = g.npins, nb = g.nbtn, O = g.off, ns5 = 3 * n, ns6 = g.nsrc;
   const keymap = 34 + 15 * n, analog = keymap + 5 * ns5 * 3, layout = analog + 10 * n, text = layout + 2 + 2 * n, hold = text + 256, holdMs = hold + 5 * n * 3, analog2 = holdMs + n, size = analog2 + 9 * n;
-  const o = new Uint8Array(size); o.set(b6.subarray(0, 34)); o.set(b6.subarray(36, O.keymap), 34);
+  const o = new Uint8Array(size); o.set(b6.subarray(0, 34)); o.set(b6.subarray(38, O.keymap), 34); o[31] &= 0x0F;
   for (let l = 0; l < 5; l++) o.set(b6.subarray(O.keymap + l * ns6 * 3, O.keymap + l * ns6 * 3 + ns5 * 3), keymap + l * ns5 * 3);
   o.set(b6.subarray(O.analog, O.layout), analog); o.set(b6.subarray(O.layout, O.layout + 2 + 2 * n), layout); o.set(b6.subarray(O.text, O.text + 256), text);
   for (let l = 0; l < 5; l++) o.set(b6.subarray(O.hold + l * nb * 3, O.hold + l * nb * 3 + n * 3), hold + l * n * 3);
@@ -21,7 +22,7 @@ const toV5 = (b6) => {
 };
 const e = emptyConfig(); e.name = 'bench'; e.keymap[0][3] = { type: ACT.KEY, param: 0x0204 }; e.pins[9].role = 1;
 const enc = encodeConfig(e);
-ok(enc.length === CFG_SIZE && CFG_SIZE === 3667, 'encoded size is 3667');
+ok(enc.length === CFG_SIZE && CFG_SIZE === 3669, 'encoded size is 3669');
 ok(eq(decodeConfig(enc), e), 'encode -> decode round trip');
 { const t = emptyConfig(); t.text = ['Hello:/_(x)~', 'z'.repeat(127)]; t.keymap[4][3] = { type: ACT.TYPE_TEXT, param: 1 };
   ok(eq(decodeConfig(encodeConfig(t)), t), 'text slots survive a round trip');
@@ -55,11 +56,11 @@ if (process.argv[2]) {   // blob written by the C firmware code: the JS codec mu
 
 // chips: sizes, tables, round trips, migration from version 4, conversion between chips
 {
-  ok(geom(5).size === 3667 && geom(9).size === 5413 && geom(0).size === 4734 && geom(13).size === 4540 && geom(23).size === 4346, 'config sizes per chip match the firmware (3667 / 5413 / 4734 / 4540 / 4346)');
+  ok(geom(5).size === 3669 && geom(9).size === 5415 && geom(0).size === 4736 && geom(13).size === 4542 && geom(23).size === 4348, 'config sizes per chip match the firmware (3669 / 5415 / 4736 / 4542 / 4348)');
   for (const id of [5, 9, 0]) {
-    const c = emptyConfig(id); c.name = 'x'; c.boot = id === 5 ? 9 : 255; c.led = { type: LED.WS2812, gpio: CHIPS[id].pins[3][0], low: false, order: 5 }; c.board = 7;
+    const c = emptyConfig(id); c.name = 'x'; c.boot = id === 5 ? 9 : 255; c.led = { type: LED.WS2812, gpio: CHIPS[id].pins[3][0], low: false, order: 5, layer: false, flash: true, idle: true }; c.board = 7; c.irTx = CHIPS[id].pins[4][0]; c.irRx = id === 5 ? 255 : CHIPS[id].pins[5][0];
     c.pins[1] = { role: ROLE.BUTTON, pull: 1, invert: 0, debounce: 5, peer: 0, detent: 1, name: 'k' }; c.keymap[2][1] = { type: ACT.KEY, param: 9 };
-    c.keymap[4][2 * CHIPS[id].pins.length + 1] = { type: ACT.KEY, param: 4 };
+    c.keymap[4][2 * CHIPS[id].pins.length + 1] = { type: ACT.KEY, param: 4 }; c.keymap[1][0] = { type: ACT.IR, param: (12 << 8) | 3 }; c.pins[2] = { role: ROLE.SWITCH, pull: 1, invert: 0, debounce: 5, peer: 2, detent: 1, name: 'sw' };
     const back = decodeConfig(encodeConfig(c));
     ok(eq(back, c) && encodeConfig(c).length === geom(id).size, `${CHIPS[id].name}: round trip incl. boot/LED/board fields`);
   }
@@ -163,6 +164,51 @@ ok(r1.fw === r2.fw && r3.npins === 13, 'concurrent requests are serialized');
 
 
 // the published firmware: latest.json must describe the .bin next to it (written by tools/release.sh)
+// ---- version 7: infrared pins, selector switch, LED blink flags; infrared signals ----
+{
+  // v6 -> v7: a version 6 blob (no infrared bytes) opens with the pins and keys intact, no infrared pins, the new LED defaults
+  const c = emptyConfig(5); c.name = 'old'; c.pins[1] = { role: ROLE.BUTTON, pull: 1, invert: 0, debounce: 5, peer: 0, detent: 1, name: 'k' }; c.keymap[0][1] = { type: ACT.KEY, param: 4 };
+  const b7 = encodeConfig(c), g = geom(5), b6 = new Uint8Array(b7.length - 2); b6.set(b7.subarray(0, 36)); b6.set(b7.subarray(38), 36); b6[2] = 6; b6[31] &= 0x0F;
+  new DataView(b6.buffer).setUint16(4, b6.length, true); new DataView(b6.buffer).setUint32(6, crc32(b6.subarray(10)), true);
+  const m = decodeConfig(b6);
+  ok(m.name === 'old' && m.irTx === 255 && m.irRx === 255 && m.led.layer && m.led.flash && !m.led.idle && m.pins[1].role === ROLE.BUTTON && m.keymap[0][1].param === 4, 'version 6 -> 7: infrared pins none, LED blink choices on, the rest intact');
+  // the new fields round trip, and a chip change keeps the infrared pins that exist on the other chip
+  const x = emptyConfig(5); x.irTx = 5; x.irRx = 6; x.led.idle = true; x.led.layer = false; x.keymap[0][1] = { type: ACT.IR, param: (20 << 8) | 7 }; x.pins[2] = { role: ROLE.SWITCH, pull: 1, invert: 0, debounce: 5, peer: 3, detent: 1, name: '' };
+  ok(eq(decodeConfig(encodeConfig(x)), x), 'infrared pins, an IR action, a switch pin and the LED blink flags survive a round trip');
+  const cv = convertConfig(x, 9);
+  ok(cv.cfg.irTx === 5 && cv.cfg.irRx === 6 && cv.cfg.led.idle === true && cv.cfg.led.layer === false && cv.cfg.pins[geom(9).gpios.indexOf(2)].role === ROLE.SWITCH && cv.cfg.pins[geom(9).gpios.indexOf(2)].peer === 3, 'a chip change keeps the infrared pins, the LED choices and a switch position');
+  const x2 = emptyConfig(5); x2.irTx = 20; const cv2 = convertConfig(x2, 0);
+  ok(cv2.cfg.irTx === 255 && cv2.dropped.includes(20), 'an infrared pin the other chip does not have is dropped and reported');
+  // infrared helpers
+  const nec = (a, cmd) => { const r = [9000, 4500], w = (a | ((a ^ 255) << 8) | (cmd << 16) | ((cmd ^ 255) << 24)) >>> 0; for (let i = 0; i < 32; i++) r.push(560, (w >>> i) & 1 ? 1690 : 560); r.push(560); return r; };
+  ok(irDescribe(nec(0x04, 0x08)) === 'NEC a=04 c=08' && irDescribe([9000, 2250, 560]) === 'NEC repeat' && irDescribe([1, 2, 3]) === 'RAW 3' && /long/.test(irDescribe(new Array(200).fill(500))), 'irDescribe: NEC, NEC repeat, raw');
+  ok(cleanIrName('TV épower\x07 123456789012345678') === 'TV power 123456', 'signal names: printable ASCII, 15 characters');
+  const file = makeIrFile([{ name: 'A', carrier: 38, raw: nec(1, 2) }]), got = parseIrFile(file);
+  ok(got.length === 1 && got[0].name === 'A' && got[0].carrier === 38 && got[0].raw.length === 67, 'a tapdeck signals file is read back');
+  const capsule = JSON.stringify({ sig: [{ id: 104, st: 1, khz: 38, n: 4, name: 'Left' }, { id: 105, st: 0, khz: 38, n: 4, name: '' }, { id: 106, st: 1, khz: 36, n: 4, name: 'Bad' }], raw: { 104: [9000, 4500, 560, 560], 105: [1, 2, 3, 4], 106: [9000, 4500, 70000, 560] }, rule: [] });
+  const cap = parseIrFile(capsule);
+  ok(cap.length === 1 && cap[0].name === 'Left' && cap[0].carrier === 38, 'the IR Capsule state file imports named signals only (drafts and unusable ones skipped)');
+  let bad = false; try { parseIrFile('{"a":1}'); } catch (x) { bad = /no infrared/.test(x.message); }
+  ok(bad, 'a file without signals is refused');
+  // the protocol client against the demo board
+  const dev = mockDevice(); const inf = await dev.info();
+  ok(inf.nir === NIR && inf.irMax === 1200, 'INFO reports the infrared slots');
+  let e5 = null; try { await dev.irLearn(true); } catch (x) { e5 = x; }
+  ok(e5 instanceof ProtoError && e5.status === 4, 'learning without a receiver pin is refused (wrong state)');
+  const cfg = await dev.readConfig(); cfg.irTx = 5; cfg.irRx = 6; await dev.writeConfig(cfg);
+  await dev.irLearn(true);
+  let st = await dev.irPoll(); ok(st.state === 1, 'learning: listening');
+  await new Promise((r) => setTimeout(r, 800)); st = await dev.irPoll();
+  ok(st.state === 2 && st.n === 67, 'learning: a signal was heard');
+  const draft = await dev.irGet(IR_DRAFT); ok(irDescribe(draft.raw) === 'NEC a=04 c=08', 'the draft can be read back');
+  await dev.irSave(3, 'TV power');
+  const m3 = await dev.irMeta(3); ok(m3.name === 'TV power' && m3.n === 67 && (await dev.irRead(3, 67)).length === 67, 'saved into slot 4');
+  await dev.irWrite(5, 'Imported', 36, nec(9, 9)); const m5 = await dev.irGet(5);
+  ok(m5.name === 'Imported' && m5.carrier === 36 && eq(m5.raw, nec(9, 9)), 'a signal written in chunks reads back the same');
+  await dev.irDelete(3); ok((await dev.irMeta(3)).n === 0, 'a deleted slot is empty');
+  let e6 = null; try { await dev.irSend(3); } catch (x) { e6 = x; } ok(e6 instanceof ProtoError, 'sending an empty slot fails');
+  await dev.irSend(5);
+}
 import crypto from 'node:crypto'; import { cmpVersion } from './tapdeck.js';
 if (fs.existsSync('firmware/latest.json')) {
   const j = JSON.parse(fs.readFileSync('firmware/latest.json'));

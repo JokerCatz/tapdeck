@@ -45,7 +45,7 @@ static void apply(void)
         if ((s_reserved & (1u << i)) && !s_mon) continue;   // hardware discovery looks at every pin, the BOOT button and the LED pin included
         if (s_used & (1u << i)) { gpio_reset_pin(g); s_used &= ~(1u << i); }
         switch (c->role) {
-        case TDK_ROLE_BUTTON: case TDK_ROLE_ENC_A: case TDK_ROLE_ENC_B: pin_input(g, c->pull); s_used |= 1u << i; break;
+        case TDK_ROLE_BUTTON: case TDK_ROLE_SWITCH: case TDK_ROLE_ENC_A: case TDK_ROLE_ENC_B: pin_input(g, c->pull); s_used |= 1u << i; break;
         case TDK_ROLE_MROW: case TDK_ROLE_MCOL: {   // read lines idle with a pull-up, driven lines idle high-Z (they are pulled low one at a time while scanning)
             int driven = (c->role == TDK_ROLE_MROW) == (s_mg.rows_driven != 0);
             pin_input(g, driven ? TDK_PULL_NONE : TDK_PULL_UP); s_used |= 1u << i; break;

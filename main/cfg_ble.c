@@ -10,6 +10,7 @@
 #include "freertos/task.h"
 #include "hid_ble.h"
 #include "input_hw.h"
+#include "ir.h"
 #include "ota_hw.h"
 #include "proto.h"
 #include "store.h"
@@ -121,6 +122,22 @@ static int env_led_test(void *ctx, uint8_t mode, uint8_t gpio, uint8_t a, uint8_
     return tdk_led_test(mode, gpio, a, r, g, b, dur, esp_timer_get_time() / 1000);
 }
 
+static int env_ir_meta(void *ctx, uint8_t slot, uint16_t *n, uint8_t *carrier, char name[TDK_IR_NAMELEN])
+{
+    (void)ctx;
+    tdk_ir_meta_t m;
+    int rc = tdk_ir_meta(slot, &m);
+    if (rc == 0) { *n = m.n; *carrier = m.carrier_khz; memcpy(name, m.name, TDK_IR_NAMELEN); }
+    return rc;
+}
+static int env_ir_read(void *ctx, uint8_t slot, uint16_t first, uint8_t count, uint16_t *out) { (void)ctx; return tdk_ir_read(slot, first, count, out); }
+static int env_ir_write(void *ctx, uint8_t slot, const char *name, uint8_t carrier, uint16_t n, const uint16_t *raw) { (void)ctx; return tdk_ir_write(slot, name, carrier, n, raw); }
+static int env_ir_delete(void *ctx, uint8_t slot) { (void)ctx; return tdk_ir_delete(slot); }
+static int env_ir_send(void *ctx, uint8_t slot) { (void)ctx; return tdk_ir_send_now(slot); }
+static int env_ir_learn(void *ctx, int on) { (void)ctx; return tdk_ir_learn(on); }
+static int env_ir_state(void *ctx, uint16_t *n, uint8_t *carrier) { (void)ctx; return tdk_ir_learn_state(n, carrier); }
+static int env_ir_save(void *ctx, uint8_t slot, const char *name) { (void)ctx; return tdk_ir_save_draft(slot, name); }
+
 static void cfg_task(void *arg)
 {
     (void)arg;
@@ -136,7 +153,7 @@ static void cfg_task(void *arg)
         notify(resp, n);
         if (s_p.post) {
             vTaskDelay(pdMS_TO_TICKS(300));   // let the response leave first
-            if (s_p.post == TDK_POST_FACTORY) { tdk_store_reset(); tdk_ble_clear_bonds(); }
+            if (s_p.post == TDK_POST_FACTORY) { tdk_store_reset(); tdk_ir_erase_all(); tdk_ble_clear_bonds(); }
             esp_restart();
         }
     }
@@ -144,7 +161,8 @@ static void cfg_task(void *arg)
 
 void tdk_cfg_init(const tdk_config_t *cur)
 {
-    tdk_proto_init(&s_p, (tdk_proto_env_t){ env_commit, env_monitor, env_forget, NULL, tdk_ota_begin, tdk_ota_write, tdk_ota_end, tdk_ota_abort, tdk_ota_max(), env_led_test }, cur);
+    tdk_proto_init(&s_p, (tdk_proto_env_t){ env_commit, env_monitor, env_forget, NULL, tdk_ota_begin, tdk_ota_write, tdk_ota_end, tdk_ota_abort, tdk_ota_max(), env_led_test,
+                                       env_ir_meta, env_ir_read, env_ir_write, env_ir_delete, env_ir_send, env_ir_learn, env_ir_state, env_ir_save }, cur);
     s_rq = xQueueCreate(24, sizeof(frame_t));   // the page may stream several firmware chunks without waiting for each answer
     xTaskCreate(cfg_task, "cfg", 12288, NULL, 4, NULL);
 }

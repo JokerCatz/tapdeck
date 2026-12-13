@@ -3,7 +3,7 @@
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd); out=${TAPDECK_OUT:-$HOME/.cache/tapdeck}/host; mkdir -p "$out"
 cc="gcc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -g"
-src="$root/main/input_core.c $root/main/pins.c $root/main/config.c $root/main/mapper.c $root/main/typer.c $root/main/analog_out.c"
+src="$root/main/input_core.c $root/main/pins.c $root/main/config.c $root/main/mapper.c $root/main/typer.c $root/main/analog_out.c $root/main/led_pattern.c"
 $cc -o "$out/test_input" "$root/test/test_input.c" "$root/main/input_core.c" "$root/main/pins.c"
 $cc -o "$out/test_config" "$root/test/test_config.c" $src
 $cc -o "$out/test_hid" "$root/test/test_hid.c" "$root/main/hid_state.c" "$root/main/config.c" "$root/main/input_core.c" "$root/main/pins.c"

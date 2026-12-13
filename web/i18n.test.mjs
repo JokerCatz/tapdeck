@@ -27,6 +27,6 @@ const unknown = [...used].filter((k) => !k.endsWith('.') && !(k in en));
 ok(!unknown.length, 'every key the page uses exists' + (unknown.length ? ': ' + unknown.join(' ') : ''));
 const unused = Object.keys(en).filter((k) => !used.has(k) && !dyn.some((p) => k.startsWith(p)) && k !== 'app.title');
 ok(!unused.length, 'every English key is used' + (unused.length ? ': ' + unused.join(' ') : ''));
-const dynNeeded = [['act.', ['none','key','mouse','wheel','hwheel','consumer','gpbtn','gphat','gpaxis','go','step']], ['axis.', ['lx','ly','rx','ry','lt','rt']]];
+const dynNeeded = [['act.', ['none','key','mouse','wheel','hwheel','consumer','gpbtn','gphat','gpaxis','go','step','ir']], ['axis.', ['lx','ly','rx','ry','lt','rt']]];
 for (const [p, ids] of dynNeeded) ok(ids.every((i) => (p + i) in en), `dictionary covers ${p}*`);
 process.exit(fails ? 1 : 0);

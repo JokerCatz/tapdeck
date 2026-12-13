@@ -142,3 +142,5 @@ details summary { cursor:pointer; color:var(--mute); min-height:44px; display:fl
 .mxcell.seen::after { content:"✓"; font-size:.7rem; margin-left:.1rem; color:var(--ok); }
 .mxcell.act { background:var(--hot); border-color:var(--hot); color:#111; font-weight:700; outline:2px solid var(--hot); }
 .mxsvg { flex:none; color:var(--fg, currentColor); }
+
+.wiring { overflow-x:auto; background:var(--card2, rgba(127,127,127,.12)); border-radius:6px; padding:.5rem .6rem; margin:.25rem 0; font-size:.8rem; line-height:1.25; }

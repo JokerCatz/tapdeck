@@ -6,7 +6,9 @@
 #include <stddef.h>
 #include "pins.h"
 
-enum { TDK_ROLE_UNUSED = 0, TDK_ROLE_BUTTON, TDK_ROLE_ENC_A, TDK_ROLE_ENC_B, TDK_ROLE_ANALOG, TDK_ROLE_MROW, TDK_ROLE_MCOL, TDK_ROLE_COUNT };
+enum { TDK_ROLE_UNUSED = 0, TDK_ROLE_BUTTON, TDK_ROLE_ENC_A, TDK_ROLE_ENC_B, TDK_ROLE_ANALOG, TDK_ROLE_MROW, TDK_ROLE_MCOL, TDK_ROLE_SWITCH, TDK_ROLE_COUNT };
+// TDK_ROLE_SWITCH: a selector switch position. Debounced like a button (active = low with a pull-up, or high with `invert`); while it is active the
+// board is on layer `peer` (1..3, each used once). Nothing active = layer 0 (the first layer). It is not a key: it has no keymap entry.
 
 // Key matrix: up to 8 rows x 8 columns, each crossing is a virtual button (button index TDK_NPINS + row * 8 + column). MROW / MCOL pins carry their
 // position in `peer` (0-based, each number once). Modes: rows driven low one at a time and columns read (diodes pointing to the row), columns
@@ -25,9 +27,9 @@ enum { TDK_PULL_NONE = 0, TDK_PULL_UP, TDK_PULL_DOWN, TDK_PULL_COUNT };
 typedef struct {
     uint8_t role;         // TDK_ROLE_*
     uint8_t pull;         // TDK_PULL_*
-    uint8_t invert;       // BUTTON: pressed = high | ENC_A: reverse direction | ANALOG: flip the axis | else ignored
+    uint8_t invert;       // BUTTON / SWITCH: pressed = high | ENC_A: reverse direction | ANALOG: flip the axis | else ignored
     uint8_t debounce_ms;  // BUTTON only, 0..50 (0 acts as 1)
-    uint8_t peer;         // ENC_A: pin index of its ENC_B; ENC_B: pin index of its ENC_A | MROW / MCOL: its row / column number 0..7
+    uint8_t peer;         // ENC_A: pin index of its ENC_B; ENC_B: pin index of its ENC_A | MROW / MCOL: its row / column number 0..7 | SWITCH: the layer (1..3) it selects
     uint8_t detent;       // ENC_A only: quadrature transitions per detent (1, 2 or 4)
     char name[TDK_NAME_LEN + 1];
 } tdk_pin_cfg_t;

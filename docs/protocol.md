@@ -1,4 +1,4 @@
-# Config GATT protocol, version 1
+# Config GATT protocol, version 1 (+ infrared operations 0x0F..0x18)
 
 A vendor service that is always available (no pairing needed, no mode switch). The web page talks to it with Web Bluetooth.
 
@@ -36,6 +36,18 @@ Status: 0 ok, 1 bad request, 2 invalid config (data = message text), 3 storage e
 | 0x0C | OTA_END | - | status 4 + `next` if not all bytes arrived; status 2 if the image is rejected (header, chip, SHA-256 the build appended); otherwise ok, then the board restarts into the new image |
 | 0x0D | OTA_ABORT | - | drops the transfer |
 | 0x0E | LED_TEST | `mode u8, gpio u8, a u8, r u8, g u8, b u8, duration u16 ms` | Hardware test for the page's wizard. mode 0 stops a test; mode 1 drives the GPIO raw to level `a` (no polarity); mode 2 shows one WS2812 on that GPIO with colour `r g b` sent in colour order `a` (0 GRB, 1 RGB, ...). After `duration` (<= 10 s) the pin is let go (a WS2812 is blanked) and the normal status LED resumes. Status 1 for a GPIO the chip does not offer, one that is in use as a key in the stored config, an input-only pin (mode 1), or bad arguments |
+| 0x0F | IR_META | `slot u8` (0..15, 0xFF = the learned draft) | `n u16` (entries, 0 = empty), `carrier u8` (kHz, 0 = none), `name[16]` (NUL padded) |
+| 0x10 | IR_READ | `slot u8, first u16, count u8` (count <= 100, entries) | `count x u16` mark / space times in microseconds, starting with a mark. Status 1 past the end |
+| 0x11 | IR_WRITE_BEGIN | `slot u8, n u16 (1..1200), carrier u8 (0 or 20..60), name[16]` (printable ASCII, NUL padded) | - |
+| 0x12 | IR_WRITE_CHUNK | `first u16, values u16...` (strictly sequential) | - |
+| 0x13 | IR_WRITE_COMMIT | - | status 4 if not all entries arrived; stores the signal in NVS (key `irN`), replacing the slot |
+| 0x14 | IR_DELETE | `slot u8` | - |
+| 0x15 | IR_SEND | `slot u8` (0xFF = the draft) | queues a send; status 4 for an empty slot. Needs the transmit pin in the stored config |
+| 0x16 | IR_LEARN | `on u8` (1 listen for up to 20 s, 0 stop) | status 4 if the stored config has no receiver pin. The channel is opened only while listening; key presses during that time do not send |
+| 0x17 | IR_POLL | - | `state u8` (0 idle, 1 listening, 2 got a signal = the draft, 3 gave up), `n u16`, `carrier u8` (38) |
+| 0x18 | IR_SAVE | `slot u8 (0..15), name[16]` | copies the draft into the slot; status 4 if there is no draft |
+
+INFO ends with `nir u8` (slots, 0 = no infrared support) and `irmax u16` (longest signal, 1200). The pins are in the config (`ir_tx_gpio`, `ir_rx_gpio`): write the config first, then learn. Closing the session stops a running learn.
 
 ## Firmware update (OTA)
 The page sends the whole app image for the board's chip (`tapdeck-CHIP.bin`, not the bootloader). The firmware checks the chip id in the image header with the first block and refuses an image for another chip (OTA_CHUNK status 3); the page checks it too before sending with OTA_BEGIN, many OTA_CHUNKs, OTA_END. Chunks are

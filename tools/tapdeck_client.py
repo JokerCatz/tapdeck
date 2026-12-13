@@ -16,10 +16,10 @@ NLAYERS = 4
 
 
 def geom(npins):
-    """Offsets that depend on the chip's pin count (config v6): 36 header bytes, pins 15 bytes each, 5 planes x NSRC sources x 3 bytes
+    """Offsets that depend on the chip's pin count (config v7): 38 header bytes, pins 15 bytes each, 5 planes x NSRC sources x 3 bytes
     (NSRC = 3 per pin + 64 matrix keys), analog 10 bytes per pin, layout 2 + 2 per button, text, long presses per button."""
     nsrc, nbtn = 3 * npins + 64, npins + 64
-    pins = 36
+    pins = 38
     keymap = pins + 15 * npins
     analog = keymap + 5 * nsrc * 3
     layout = analog + 10 * npins

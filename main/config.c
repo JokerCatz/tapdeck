@@ -18,7 +18,8 @@ void tdk_config_default(tdk_config_t *c)
 {
     memset(c, 0, sizeof *c);
     strcpy(c->device_name, "tapdeck");
-    c->boot_gpio = tdk_chip_defaults.boot_gpio; c->led_type = tdk_chip_defaults.led_type; c->led_gpio = tdk_chip_defaults.led_gpio; c->led_flags = tdk_chip_defaults.led_flags;
+    c->boot_gpio = tdk_chip_defaults.boot_gpio; c->led_type = tdk_chip_defaults.led_type; c->led_gpio = tdk_chip_defaults.led_gpio; c->led_flags = tdk_chip_defaults.led_flags | TDK_LEDF_LAYER | TDK_LEDF_TRIGGER | TDK_LEDF_NOIDLE;
+    c->ir_tx_gpio = c->ir_rx_gpio = 0xFF;
     strcpy(c->text[0], TDK_DEFAULT_TEXT);
     c->mx_debounce = 5;
     for (int i = 0; i < TDK_NBTN; i++) c->hold_ms10[i] = TDK_HOLD_DEFAULT;
@@ -66,6 +67,7 @@ static int check_action(tdk_action_t a, char *err, size_t n, int layer, int src)
     case TDK_ACT_LAYER_STEP: ok = p < 2; break;
     case TDK_ACT_TYPE_TEXT: ok = p < TDK_NTEXT && layer == TDK_PLANE_FN; break;
     case TDK_ACT_HOST: ok = p < TDK_NHOSTS && layer == TDK_PLANE_FN; break;
+    case TDK_ACT_IR: ok = (p & 0xFF) < TDK_NIR && ((p >> 8) == 0 || ((p >> 8) >= 5 && (p >> 8) <= 100)); break;
     default: ok = 0; break;
     }
     if (!ok) return fail(err, n, "layer %d source %d: bad action", layer, src);
@@ -86,9 +88,19 @@ int tdk_config_check(const void *buf, size_t len, tdk_config_t *out, char *err, 
     while (n <= TDK_DEVNAME_LEN && c.device_name[n]) { if ((unsigned char)c.device_name[n] < 0x20 || (unsigned char)c.device_name[n] > 0x7e) return fail(err, errlen, "bad device name", 0, 0); n++; }
     if (n == 0 || n > TDK_DEVNAME_LEN) return fail(err, errlen, "device name length", 0, 0);
     if (c.gamepad_mode > 1) return fail(err, errlen, "bad gamepad mode", 0, 0);
-    if (c.led_type > TDK_LED_WS2812 || ((c.led_flags >> 1) & 7) > 5 || (c.led_flags & 0xF0)) return fail(err, errlen, "bad LED settings", 0, 0);
+    if (c.led_type > TDK_LED_WS2812 || ((c.led_flags >> 1) & 7) > 5 || (c.led_flags & 0x80)) return fail(err, errlen, "bad LED settings", 0, 0);
     if (c.led_type != TDK_LED_NONE && (c.led_gpio == 0xFF || c.led_gpio > 48)) return fail(err, errlen, "LED needs a GPIO", 0, 0);
     if (c.boot_gpio != 0xFF && c.boot_gpio > 48) return fail(err, errlen, "bad BOOT GPIO", 0, 0);
+    for (int k = 0; k < 2; k++) {   // the infrared pins: transmit (drives an LED or transistor) and receive (learning only)
+        int g = k ? c.ir_rx_gpio : c.ir_tx_gpio;
+        if (g == 0xFF) continue;
+        int ix = tdk_pin_index(g);
+        if (ix < 0) return fail(err, errlen, "infrared GPIO %d is not offered by this chip", g, 0);
+        if (g == c.boot_gpio || (c.led_type != TDK_LED_NONE && g == c.led_gpio)) return fail(err, errlen, "infrared GPIO %d is the BOOT or LED pin", g, 0);
+        if (k == 0 && (tdk_pin_info[ix].flags & TDK_PINF_INPUT_ONLY)) return fail(err, errlen, "infrared transmit on an input-only pin", 0, 0);
+        if (c.pins[ix].role != TDK_ROLE_UNUSED) return fail(err, errlen, "infrared GPIO %d is used as a key", g, 0);
+    }
+    if (c.ir_tx_gpio != 0xFF && c.ir_tx_gpio == c.ir_rx_gpio) return fail(err, errlen, "infrared transmit and receive on one pin", 0, 0);
     for (int i = 0; i < TDK_NPINS; i++) {   // the BOOT and LED pins are not keys; input-only pins have no pull resistors
         int g = tdk_pin_info[i].gpio;
         if (c.pins[i].role != TDK_ROLE_UNUSED && (g == c.boot_gpio || (c.led_type != TDK_LED_NONE && g == c.led_gpio))) return fail(err, errlen, "pin %d is the BOOT or LED pin", i, 0);
@@ -100,8 +112,10 @@ int tdk_config_check(const void *buf, size_t len, tdk_config_t *out, char *err, 
     if (c.mx_debounce < 1 || c.mx_debounce > TDK_DEBOUNCE_MAX) return fail(err, errlen, "bad matrix debounce", 0, 0);
     tdk_mx_geom_t mg; tdk_mx_geom(c.pins, c.mx_mode, &mg);
     for (int l = 0; l < TDK_NPLANES; l++)
-        for (int s = 0; s < TDK_NSRC; s++)
+        for (int s = 0; s < TDK_NSRC; s++) {
             if (check_action(c.keymap[l][s], err, errlen, l, s) != 0) return -1;
+            if (c.keymap[l][s].type == TDK_ACT_IR && c.ir_tx_gpio == 0xFF) return fail(err, errlen, "layer %d source %d: infrared send without a transmit pin", l, s);
+        }
     for (int i = 0; i < TDK_NPINS; i++) {
         const tdk_analog_cfg_t *a = &c.analog[i];
         if (a->target >= TDK_TARGET_COUNT) return fail(err, errlen, "pin %d: bad analog target", i, 0);
@@ -117,6 +131,7 @@ int tdk_config_check(const void *buf, size_t len, tdk_config_t *out, char *err, 
             int exists = i < TDK_NPINS ? c.pins[i].role == TDK_ROLE_BUTTON : ((i - TDK_NPINS) >> 3) < mg.nr && ((i - TDK_NPINS) & 7) < mg.nc;
             if (!exists) return fail(err, errlen, "button %d: long press on something that is not a button", i, 0);
             if (check_action(a, err, errlen, l, i) != 0) return -1;
+            if (a.type == TDK_ACT_IR && c.ir_tx_gpio == 0xFF) return fail(err, errlen, "button %d: infrared send without a transmit pin", i, 0);
         }
     for (int i = 0; i < TDK_NBTN; i++) if (c.hold_ms10[i] < 5) return fail(err, errlen, "button %d: bad long-press time", i, 0);
     for (int i = 0; i < TDK_NPINS; i++) {

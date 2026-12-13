@@ -24,12 +24,22 @@ static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); 
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
+static int ir_slot_ok(uint8_t slot, int allow_draft) { return slot < TDK_NIR || (allow_draft && slot == TDK_IR_DRAFT); }
+static int ir_name_ok(const uint8_t *nm)   // printable ASCII, NUL terminated within 16 bytes, padding after the NUL is zero
+{
+    int k = 0;
+    while (k < TDK_IR_NAMELEN && nm[k]) { if (nm[k] < 0x20 || nm[k] > 0x7e) return 0; k++; }
+    if (k == TDK_IR_NAMELEN) return 0;
+    for (int j = k; j < TDK_IR_NAMELEN; j++) if (nm[j]) return 0;
+    return 1;
+}
+
 static void ota_drop(tdk_proto_t *p)
 {
     if (p->ota_active && p->env.ota_abort) p->env.ota_abort(p->env.ctx);
     p->ota_active = 0;
 }
-void tdk_proto_session_end(tdk_proto_t *p) { ota_drop(p); p->staging = 0; }
+void tdk_proto_session_end(tdk_proto_t *p) { ota_drop(p); p->staging = 0; p->ir_staging = 0; if (p->env.ir_learn) p->env.ir_learn(p->env.ctx, 0); }
 
 size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *resp, size_t cap)
 {
@@ -40,7 +50,7 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
     p->post = TDK_POST_NONE;
     switch (op) {
     case TDK_OP_INFO: {
-        uint8_t d[8 + sizeof TDK_FW_VERSION + 3 * TDK_NPINS + 4 + 3];
+        uint8_t d[8 + sizeof TDK_FW_VERSION + 3 * TDK_NPINS + 4 + 3 + 3];
         size_t k = 0;
         d[k++] = TDK_PROTO_VERSION;
         d[k++] = TDK_CFG_SIZE & 0xFF; d[k++] = TDK_CFG_SIZE >> 8;
@@ -49,7 +59,8 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
         d[k++] = sizeof TDK_FW_VERSION - 1; memcpy(d + k, TDK_FW_VERSION, sizeof TDK_FW_VERSION - 1); k += sizeof TDK_FW_VERSION - 1;
         for (int i = 0; i < TDK_NPINS; i++) { d[k++] = tdk_pin_info[i].gpio; d[k++] = (uint8_t)tdk_pin_info[i].adc_ch; d[k++] = tdk_pin_info[i].flags; }
         wr32(d + k, p->env.ota_max); k += 4;   // after the pins, so older pages simply ignore it
-        d[k++] = TDK_CHIP & 0xFF; d[k++] = TDK_CHIP >> 8; d[k++] = TDK_NADC;   // chip id (= the image header chip_id), number of ADC1 channels in the live frame
+        d[k++] = TDK_CHIP & 0xFF; d[k++] = TDK_CHIP >> 8; d[k++] = TDK_NADC;
+        d[k++] = p->env.ir_meta ? TDK_NIR : 0; d[k++] = TDK_IR_MAXRAW & 0xFF; d[k++] = TDK_IR_MAXRAW >> 8;   // infrared: number of slots (0 = not supported), longest signal   // chip id (= the image header chip_id), number of ADC1 channels in the live frame
         return reply(resp, cap, op, seq, TDK_ST_OK, d, k);
     }
     case TDK_OP_READ: {
@@ -93,6 +104,66 @@ size_t tdk_proto_handle(tdk_proto_t *p, const uint8_t *req, size_t n, uint8_t *r
         if (an != 8 || !p->env.led_test) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
         int rc = p->env.led_test(p->env.ctx, a[0], a[1], a[2], a[3], a[4], a[5], rd16(a + 6));
         return reply(resp, cap, op, seq, rc == 0 ? TDK_ST_OK : TDK_ST_BAD, NULL, 0);
+    }
+    case TDK_OP_IR_META: {
+        uint16_t nn = 0; uint8_t car = 0; char name[TDK_IR_NAMELEN] = { 0 };
+        if (an != 1 || !p->env.ir_meta || !ir_slot_ok(a[0], 1)) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        if (p->env.ir_meta(p->env.ctx, a[0], &nn, &car, name) != 0) return reply(resp, cap, op, seq, TDK_ST_STORAGE, NULL, 0);
+        uint8_t d[3 + TDK_IR_NAMELEN];
+        d[0] = (uint8_t)nn; d[1] = (uint8_t)(nn >> 8); d[2] = car; memcpy(d + 3, name, TDK_IR_NAMELEN);
+        return reply(resp, cap, op, seq, TDK_ST_OK, d, sizeof d);
+    }
+    case TDK_OP_IR_READ: {
+        uint16_t buf[100]; uint8_t out[200];
+        if (an != 4 || !p->env.ir_read || !ir_slot_ok(a[0], 1) || a[3] == 0 || a[3] > 100 || cap < 3u + 2u * a[3]) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        if (p->env.ir_read(p->env.ctx, a[0], rd16(a + 1), a[3], buf) != 0) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        for (int i = 0; i < a[3]; i++) { out[2 * i] = (uint8_t)buf[i]; out[2 * i + 1] = (uint8_t)(buf[i] >> 8); }
+        return reply(resp, cap, op, seq, TDK_ST_OK, out, 2u * a[3]);
+    }
+    case TDK_OP_IR_WBEGIN: {   // slot u8, n u16, carrier u8 (kHz, 0 = none), name[16]
+        p->ir_staging = 0;
+        if (an != 4 + TDK_IR_NAMELEN || !p->env.ir_write || !ir_slot_ok(a[0], 0)) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        uint16_t nn = rd16(a + 1); uint8_t car = a[3];
+        if (nn == 0 || nn > TDK_IR_MAXRAW || (car && (car < 20 || car > 60)) || !ir_name_ok(a + 4)) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        p->ir_slot = a[0]; p->ir_n = nn; p->ir_carrier = car; p->ir_next = 0; p->ir_staging = 1;
+        memcpy(p->ir_name, a + 4, TDK_IR_NAMELEN);
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    }
+    case TDK_OP_IR_WCHUNK: {   // offset u16 (entries), values u16...
+        if (!p->ir_staging) return reply(resp, cap, op, seq, TDK_ST_STATE, NULL, 0);
+        if (an < 4 || (an & 1) || rd16(a) != p->ir_next || p->ir_next + (an - 2) / 2 > p->ir_n) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        for (size_t i = 0; i < (an - 2) / 2; i++) p->ir_raw[p->ir_next + i] = rd16(a + 2 + 2 * i);
+        p->ir_next = (uint16_t)(p->ir_next + (an - 2) / 2);
+        return reply(resp, cap, op, seq, TDK_ST_OK, NULL, 0);
+    }
+    case TDK_OP_IR_WCOMMIT: {
+        if (!p->ir_staging || p->ir_next != p->ir_n) return reply(resp, cap, op, seq, TDK_ST_STATE, NULL, 0);
+        p->ir_staging = 0;
+        int rc = p->env.ir_write(p->env.ctx, p->ir_slot, p->ir_name, p->ir_carrier, p->ir_n, p->ir_raw);
+        return reply(resp, cap, op, seq, rc == 0 ? TDK_ST_OK : rc == -1 ? TDK_ST_BAD : TDK_ST_STORAGE, NULL, 0);
+    }
+    case TDK_OP_IR_DELETE: {
+        if (an != 1 || !p->env.ir_delete || !ir_slot_ok(a[0], 0)) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        return reply(resp, cap, op, seq, p->env.ir_delete(p->env.ctx, a[0]) == 0 ? TDK_ST_OK : TDK_ST_STORAGE, NULL, 0);
+    }
+    case TDK_OP_IR_SEND: {
+        if (an != 1 || !p->env.ir_send || !ir_slot_ok(a[0], 1)) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        return reply(resp, cap, op, seq, p->env.ir_send(p->env.ctx, a[0]) == 0 ? TDK_ST_OK : TDK_ST_STATE, NULL, 0);
+    }
+    case TDK_OP_IR_LEARN: {   // on u8 (1 = listen up to 20 s, 0 = stop); status 4 if the config has no receiver pin
+        if (an != 1 || a[0] > 1 || !p->env.ir_learn) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        return reply(resp, cap, op, seq, p->env.ir_learn(p->env.ctx, a[0]) == 0 ? TDK_ST_OK : TDK_ST_STATE, NULL, 0);
+    }
+    case TDK_OP_IR_POLL: {   // -> state u8 (0 idle, 1 listening, 2 got a signal, 3 gave up), n u16, carrier u8
+        uint16_t nn = 0; uint8_t car = 0;
+        if (an != 0 || !p->env.ir_learn_state) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        int st = p->env.ir_learn_state(p->env.ctx, &nn, &car);
+        uint8_t d[4] = { (uint8_t)st, (uint8_t)nn, (uint8_t)(nn >> 8), car };
+        return reply(resp, cap, op, seq, TDK_ST_OK, d, sizeof d);
+    }
+    case TDK_OP_IR_SAVE: {   // the draft -> slot u8, name[16]
+        if (an != 1 + TDK_IR_NAMELEN || !p->env.ir_save || !ir_slot_ok(a[0], 0) || !ir_name_ok(a + 1)) return reply(resp, cap, op, seq, TDK_ST_BAD, NULL, 0);
+        return reply(resp, cap, op, seq, p->env.ir_save(p->env.ctx, a[0], (const char *)a + 1) == 0 ? TDK_ST_OK : TDK_ST_STATE, NULL, 0);
     }
     case TDK_OP_OTA_BEGIN: {
         uint32_t size = an == 4 ? rd32(a) : 0;

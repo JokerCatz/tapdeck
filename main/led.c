@@ -8,6 +8,8 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "pins.h"
+#include "config.h"
+#include "led_pattern.h"
 
 static const char *TAG = "led";
 static SemaphoreHandle_t s_mx;   // the status pattern (main loop) and the test (BLE task) share the pin
@@ -19,6 +21,7 @@ static rmt_encoder_handle_t s_enc;
 static int s_last = -1;               // last shown state, so the WS2812 is written only when it changes
 static int64_t s_test_until;
 static uint8_t s_test_gpio = 0xFF, s_test_mode;
+static tdk_lp_t s_lp;
 
 static void ws_close(void)
 {
@@ -79,9 +82,12 @@ static void status_u(int64_t now, int layer, int xinput)
 {
     static const uint8_t col[5][3] = { { 0, 0, 40 }, { 0, 40, 0 }, { 40, 24, 0 }, { 32, 0, 32 }, { 0, 32, 32 } };   // A blue, B green, C amber, D magenta, XInput cyan
     int n = xinput ? 5 : layer + 1;
+    const uint8_t *c = col[xinput ? 4 : (layer & 3)];
+    int st = tdk_lp_state(&s_lp, now);   // an event pattern (layer change, key sent) wins over the idle burst
+    if (st >= 0) { show(st, c[0], c[1], c[2]); return; }
+    if (s_flags & TDK_LEDF_NOIDLE) { show(0, 0, 0, 0); return; }
     int64_t ph = (now + 8000) % 10000;   // first burst 2 s after boot
     int on = ph < n * 150 && (ph % 150) < 50;
-    const uint8_t *c = col[xinput ? 4 : (layer & 3)];
     show(on, c[0], c[1], c[2]);
 }
 
@@ -124,6 +130,8 @@ bool tdk_led_testing(void) { return s_test_until != 0; }
 
 void tdk_led_config(uint8_t type, uint8_t gpio, uint8_t flags) { LOCK(); config_u(type, gpio, flags); UNLOCK(); }
 void tdk_led_status(int64_t now, int layer, int xinput) { LOCK(); status_u(now, layer, xinput); UNLOCK(); }
+void tdk_led_event_layer(int64_t now, int layer) { LOCK(); if (s_flags & TDK_LEDF_LAYER) tdk_lp_layer(&s_lp, now, layer); UNLOCK(); }
+void tdk_led_event_flash(int64_t now) { LOCK(); if (s_flags & TDK_LEDF_TRIGGER) tdk_lp_flash(&s_lp, now); UNLOCK(); }
 void tdk_led_blink(int times) { LOCK(); blink_u(times); UNLOCK(); }
 int tdk_led_test(uint8_t mode, uint8_t gpio, uint8_t a, uint8_t r, uint8_t g, uint8_t b, uint16_t dur, int64_t now) { LOCK(); int rc = test_u(mode, gpio, a, r, g, b, dur, now); UNLOCK(); return rc; }
 void tdk_led_service(int64_t now) { LOCK(); service_u(now); UNLOCK(); }

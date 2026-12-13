@@ -17,9 +17,21 @@ static int do_oe(void *x) { (void)x; ota_ends++; return ota_end_rc; }
 static void do_oa(void *x) { (void)x; ota_aborts++; }
 static int led_calls, led_mode, led_gpio_seen, led_dur; static int led_rc;
 static int do_led(void *x, uint8_t mode, uint8_t gpio, uint8_t a, uint8_t rr, uint8_t g, uint8_t b, uint16_t dur) { (void)x; (void)a; (void)rr; (void)g; (void)b; led_calls++; led_mode = mode; led_gpio_seen = gpio; led_dur = dur; return led_rc; }
+// fake infrared store: slots 0..3 and the draft (0xFF)
+static struct { uint16_t n; uint8_t car; char name[TDK_IR_NAMELEN]; uint16_t raw[TDK_IR_MAXRAW]; } irs[TDK_NIR + 1];
+static int ir_learning, ir_sent = -1, ir_state;
+static int ixof(uint8_t s) { return s == TDK_IR_DRAFT ? TDK_NIR : s; }
+static int do_im(void *x, uint8_t s, uint16_t *n, uint8_t *c, char nm[TDK_IR_NAMELEN]) { (void)x; *n = irs[ixof(s)].n; *c = irs[ixof(s)].car; memcpy(nm, irs[ixof(s)].name, TDK_IR_NAMELEN); return 0; }
+static int do_ir(void *x, uint8_t s, uint16_t f, uint8_t k, uint16_t *o) { (void)x; if ((unsigned)f + k > irs[ixof(s)].n) return -1; memcpy(o, irs[ixof(s)].raw + f, k * 2u); return 0; }
+static int do_iw(void *x, uint8_t s, const char *nm, uint8_t c, uint16_t n, const uint16_t *raw) { (void)x; int i = ixof(s); irs[i].n = n; irs[i].car = c; memcpy(irs[i].name, nm, TDK_IR_NAMELEN); memcpy(irs[i].raw, raw, n * 2u); return 0; }
+static int do_id(void *x, uint8_t s) { (void)x; irs[ixof(s)].n = 0; return 0; }
+static int do_is(void *x, uint8_t s) { (void)x; if (!irs[ixof(s)].n) return -1; ir_sent = s; return 0; }
+static int do_il(void *x, int on) { (void)x; ir_learning = on; return 0; }
+static int do_ist(void *x, uint16_t *n, uint8_t *c) { (void)x; *n = irs[TDK_NIR].n; *c = 38; return ir_state; }
+static int do_isv(void *x, uint8_t s, const char *nm) { (void)x; if (!irs[TDK_NIR].n) return -1; int i = ixof(s); irs[i] = irs[TDK_NIR]; memcpy(irs[i].name, nm, TDK_IR_NAMELEN); return 0; }
 static uint8_t r[256];
 static size_t call(const uint8_t *req, size_t n) { return tdk_proto_handle(&p, req, n, r, sizeof r); }
-static void start(void) { tdk_config_t c; tdk_config_default(&c); commits = forgets = commit_rc = 0; ota_begins = ota_aborts = ota_ends = ota_end_rc = ota_write_rc = 0; tdk_proto_init(&p, (tdk_proto_env_t){ do_commit, do_mon, do_forget, NULL, do_ob, do_ow, do_oe, do_oa, 4096, do_led }, &c); led_calls = led_rc = 0; }
+static void start(void) { tdk_config_t c; tdk_config_default(&c); commits = forgets = commit_rc = 0; ota_begins = ota_aborts = ota_ends = ota_end_rc = ota_write_rc = 0; tdk_proto_init(&p, (tdk_proto_env_t){ do_commit, do_mon, do_forget, NULL, do_ob, do_ow, do_oe, do_oa, 4096, do_led, do_im, do_ir, do_iw, do_id, do_is, do_il, do_ist, do_isv }, &c); led_calls = led_rc = 0; memset(irs, 0, sizeof irs); ir_learning = 0; ir_sent = -1; ir_state = 0; }
 
 static int write_blob(const tdk_config_t *c, int chunk)
 {
@@ -44,6 +56,47 @@ static void t_led_test(void)
     call(q, 9); assert(r[2] == TDK_ST_BAD);                 // wrong length
 }
 
+static void t_ir(void)
+{
+    start(); p.mtu = 247;
+    uint8_t q[256]; size_t n;
+    // INFO tells the page how many slots there are and the longest signal
+    q[0] = TDK_OP_INFO; q[1] = 1; n = call(q, 2); assert(n > 3 && r[n - 3] == TDK_NIR && r[n - 2] == (TDK_IR_MAXRAW & 0xFF) && r[n - 1] == (TDK_IR_MAXRAW >> 8));
+    // write a 150-entry signal in three chunks, then read it back
+    uint16_t sig[150]; for (int i = 0; i < 150; i++) sig[i] = (uint16_t)(500 + i);
+    q[0] = TDK_OP_IR_WBEGIN; q[1] = 2; q[2] = 3; q[3] = 150; q[4] = 0; q[5] = 38; memset(q + 6, 0, TDK_IR_NAMELEN); strcpy((char *)q + 6, "TV power");
+    n = call(q, 6 + TDK_IR_NAMELEN); assert(n == 3 && r[2] == TDK_ST_OK);
+    for (int off = 0; off < 150; off += 50) {
+        q[0] = TDK_OP_IR_WCHUNK; q[1] = 3; q[2] = (uint8_t)off; q[3] = 0;
+        for (int i = 0; i < 50; i++) { q[4 + 2 * i] = (uint8_t)sig[off + i]; q[5 + 2 * i] = (uint8_t)(sig[off + i] >> 8); }
+        assert(call(q, 4 + 100) == 3 && r[2] == TDK_ST_OK);
+    }
+    q[0] = TDK_OP_IR_WCOMMIT; q[1] = 4; assert(call(q, 2) == 3 && r[2] == TDK_ST_OK && irs[3].n == 150 && irs[3].car == 38 && !strcmp(irs[3].name, "TV power"));
+    q[0] = TDK_OP_IR_META; q[1] = 5; q[2] = 3; n = call(q, 3); assert(n == 3 + 3 + TDK_IR_NAMELEN && r[3] == 150 && r[4] == 0 && r[5] == 38 && !strcmp((char *)r + 6, "TV power"));
+    q[0] = TDK_OP_IR_READ; q[1] = 6; q[2] = 3; q[3] = 100; q[4] = 0; q[5] = 50; n = call(q, 6); assert(n == 3 + 100 && r[3] == (uint8_t)sig[100] && r[3 + 98] == (uint8_t)sig[149]);
+    q[5] = 51; call(q, 6); assert(r[2] == TDK_ST_BAD);                           // past the end
+    q[5] = 101; call(q, 6); assert(r[2] == TDK_ST_BAD);                          // more than one frame can hold
+    // bad writes
+    q[0] = TDK_OP_IR_WBEGIN; q[1] = 2; q[2] = 16; q[3] = 10; q[4] = 0; q[5] = 38; memset(q + 6, 0, TDK_IR_NAMELEN); call(q, 6 + TDK_IR_NAMELEN); assert(r[2] == TDK_ST_BAD);   // slot 16
+    q[2] = 0; q[5] = 10; call(q, 6 + TDK_IR_NAMELEN); assert(r[2] == TDK_ST_BAD);                   // carrier 10 kHz
+    q[5] = 38; q[3] = 0; call(q, 6 + TDK_IR_NAMELEN); assert(r[2] == TDK_ST_BAD);                   // empty signal
+    q[3] = 10; q[6] = 0x07; call(q, 6 + TDK_IR_NAMELEN); assert(r[2] == TDK_ST_BAD);                // control character in the name
+    q[6] = 0; q[0] = TDK_OP_IR_WCOMMIT; call(q, 2); assert(r[2] == TDK_ST_STATE);                   // nothing staged
+    q[0] = TDK_OP_IR_WBEGIN; q[2] = 1; q[3] = 10; call(q, 6 + TDK_IR_NAMELEN); assert(r[2] == TDK_ST_OK);
+    q[0] = TDK_OP_IR_WCHUNK; q[2] = 2; q[3] = 0; q[4] = 1; q[5] = 0; call(q, 6); assert(r[2] == TDK_ST_BAD);   // not the next offset
+    q[0] = TDK_OP_IR_WCOMMIT; call(q, 2); assert(r[2] == TDK_ST_STATE);                             // incomplete
+    // send, delete, learn, save
+    q[0] = TDK_OP_IR_SEND; q[2] = 3; call(q, 3); assert(r[2] == TDK_ST_OK && ir_sent == 3);
+    q[2] = 2; call(q, 3); assert(r[2] == TDK_ST_STATE);                                             // empty slot
+    q[0] = TDK_OP_IR_DELETE; q[2] = 3; call(q, 3); assert(r[2] == TDK_ST_OK && irs[3].n == 0);
+    q[0] = TDK_OP_IR_LEARN; q[2] = 1; call(q, 3); assert(r[2] == TDK_ST_OK && ir_learning == 1);
+    q[0] = TDK_OP_IR_POLL; n = call(q, 2); assert(n == 3 + 4 && r[3] == 0);
+    ir_state = 2; irs[TDK_NIR].n = 70; n = call(q, 2); assert(r[3] == 2 && r[4] == 70 && r[6] == 38);
+    q[0] = TDK_OP_IR_SAVE; q[2] = 5; memset(q + 3, 0, TDK_IR_NAMELEN); strcpy((char *)q + 3, "A/C"); call(q, 3 + TDK_IR_NAMELEN); assert(r[2] == TDK_ST_OK && irs[5].n == 70 && !strcmp(irs[5].name, "A/C"));
+    q[0] = TDK_OP_IR_SAVE; q[2] = 0xFF; call(q, 3 + TDK_IR_NAMELEN); assert(r[2] == TDK_ST_BAD);   // the draft is not a place to save into
+    tdk_proto_session_end(&p); assert(ir_learning == 0);                                              // the page left: the receiver stops listening
+}
+
 static void t_info_read(void)
 {
     start(); p.mtu = 247;
@@ -53,7 +106,7 @@ static void t_info_read(void)
     assert(r[4] == (TDK_CFG_SIZE & 0xFF) && r[5] == (TDK_CFG_SIZE >> 8) && r[6] == TDK_NPINS && r[7] == TDK_NLAYERS && r[8] == TDK_NSRC && r[9] == 247 && r[10] == 0);
     int fw = r[11]; assert(fw == (int)sizeof TDK_FW_VERSION - 1 && !memcmp(r + 12, TDK_FW_VERSION, (size_t)fw));
     const uint8_t *pt = r + 12 + fw;
-    assert(n == (size_t)(12 + fw + 3 * TDK_NPINS + 4 + 3) && pt[3 * TDK_NPINS] == 0 && pt[3 * TDK_NPINS + 1] == 0x10 && pt[3 * TDK_NPINS + 2] == 0 && pt[0] == tdk_pin_info[0].gpio && pt[3 * 9] == 9 && (pt[3 * 9 + 2] & TDK_PINF_STRAP) && pt[3 * 5 + 1] == 0xFF);
+    assert(n == (size_t)(12 + fw + 3 * TDK_NPINS + 4 + 3 + 3) && pt[3 * TDK_NPINS] == 0 && pt[3 * TDK_NPINS + 1] == 0x10 && pt[3 * TDK_NPINS + 2] == 0 && pt[0] == tdk_pin_info[0].gpio && pt[3 * 9] == 9 && (pt[3 * 9 + 2] & TDK_PINF_STRAP) && pt[3 * 5 + 1] == 0xFF);
     assert(pt[3 * TDK_NPINS + 4] == (TDK_CHIP & 0xFF) && pt[3 * TDK_NPINS + 5] == (TDK_CHIP >> 8) && pt[3 * TDK_NPINS + 6] == TDK_NADC);   // chip id and number of ADC channels
     // read the whole blob back in chunks and compare
     uint8_t blob[TDK_CFG_SIZE];
@@ -166,7 +219,7 @@ static void t_ota(void)
 
 int main(void)
 {
-    t_info_read(); t_write(); t_state_errors(); t_misc(); t_ota(); t_led_test();
+    t_info_read(); t_write(); t_state_errors(); t_misc(); t_ota(); t_led_test(); t_ir();
     puts("proto: all tests passed");
     return 0;
 }

@@ -14,10 +14,16 @@
 #define TDK_SRC_CW(pin) (TDK_NPINS + (pin))
 #define TDK_SRC_CCW(pin) (2 * TDK_NPINS + (pin))
 #define TDK_CFG_MAGIC 0x4B54                  // "TK"
-#define TDK_CFG_VERSION 6
+#define TDK_CFG_VERSION 7
 #define TDK_DEVNAME_LEN 16
 #define TDK_NHOSTS 3         // bonded computers/phones: each has its own BLE address; Fn hotkeys switch between them
 #define TDK_HOLD_DEFAULT 25  // long-press threshold in units of 10 ms (250 ms); valid 5..255
+#define TDK_NIR 16           // stored infrared signals (slots 0..15), kept apart from the config in NVS (ir_store.c)
+#define TDK_IR_MAXRAW 1200   // mark / space entries per signal
+#define TDK_IR_NAMELEN 16    // bytes including the NUL
+#define TDK_LEDF_LAYER 0x10    // led_flags: after a layer change flash 1 long + (layer + 1) short
+#define TDK_LEDF_TRIGGER 0x20  // led_flags: one short flash when a key sends something (a keystroke, an infrared signal...)
+#define TDK_LEDF_NOIDLE 0x40   // led_flags: no periodic layer burst every 10 s
 #define TDK_NTEXT 2          // text slots for the "type text" action
 #define TDK_TEXT_LEN 128     // bytes per slot including the NUL: up to 127 printable ASCII characters
 #define TDK_DEFAULT_TEXT "https://jokercatz.github.io/tapdeck/"
@@ -38,6 +44,7 @@ typedef enum {
     TDK_ACT_LAYER_STEP,     // param 0 = previous layer, 1 = next layer (wraps around)
     TDK_ACT_TYPE_TEXT,      // types text slot param (0..TDK_NTEXT-1) as US-layout keystrokes. Only valid in the Fn plane (4)
     TDK_ACT_HOST,           // switch to host slot param 0..2: the board restarts and advertises as that slot (own address, own pairing). Only valid in the Fn plane
+    TDK_ACT_IR,             // 15: send a stored infrared signal: slot = param & 0xFF (0..TDK_NIR-1); param >> 8 = repeat interval while held in 10 ms units (0 = once, else 5..100)
     TDK_ACT_COUNT
 } tdk_act_type_t;
 
@@ -87,10 +94,12 @@ typedef struct __attribute__((packed)) {
     uint8_t led_type;     // TDK_LED_NONE / GPIO / WS2812
     uint8_t led_gpio;     // 0xFF = none
     char device_name[TDK_DEVNAME_LEN + 1];
-    uint8_t led_flags;    // bit0 plain LED lights when the pin is LOW; bits 1..3 WS2812 colour order (0 GRB, 1 RGB, 2 BRG, 3 RBG, 4 GBR, 5 BGR)
+    uint8_t led_flags;    // bit0 plain LED lights when the pin is LOW; bits 1..3 WS2812 colour order (0 GRB, 1 RGB, 2 BRG, 3 RBG, 4 GBR, 5 BGR); bits 4..6 TDK_LEDF_*
     uint16_t board_id;    // which board of the page's catalog was picked (0 = generic / none); informational for the page
     uint8_t mx_mode;      // TDK_MX_*: rows driven / columns driven / no diodes
     uint8_t mx_debounce;  // matrix debounce in ms, 1..50
+    uint8_t ir_tx_gpio;   // GPIO that drives the infrared LED (or its transistor); 0xFF = none (the IR action is then not allowed)
+    uint8_t ir_rx_gpio;   // GPIO of an infrared receiver (VS1838B type, low while it sees light), used only to learn signals; 0xFF = none
     tdk_pin_cfg_t pins[TDK_NPINS];
     tdk_action_t keymap[TDK_NPLANES][TDK_NSRC];
     tdk_analog_cfg_t analog[TDK_NPINS];

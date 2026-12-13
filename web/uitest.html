@@ -256,6 +256,78 @@ async function hardwareFlow() {
   }
 }
 
+async function infraredFlow() {
+  [w, d] = await open(390, 'lang=en'); S = w.__tapdeck; const tag = '[infrared]'; await tab('hw');
+  ok(!!$t('ir-card')[0] && !$t('tab-ir')[0], `${tag} the Hardware tab has the infrared pins; no Infrared tab until one is chosen`);
+  ok([...$t('hw-ir-tx')[0].options].every((o) => !['8', '9'].includes(o.value)) && [...$t('hw-ir-rx')[0].options].every((o) => !['8', '9'].includes(o.value)), `${tag} BOOT and the LED pin are not offered`);
+  ok(!!$t('hw-led-layer')[0] && !!$t('hw-led-flash')[0] && !!$t('hw-led-idle')[0] && S.cfg.led.layer && S.cfg.led.flash && !S.cfg.led.idle, `${tag} the LED shows layer changes and key flashes by default, not the 10 s burst`);
+  $t('hw-led-idle')[0].click(); await sleep(30); ok(S.cfg.led.idle === true, `${tag} the idle burst can be switched on`);
+  setSel($t('hw-ir-tx')[0], 7); await sleep(50); setSel($t('hw-ir-rx')[0], 6); await sleep(50);
+  ok(S.cfg.irTx === 7 && S.cfg.irRx === 6 && !!$t('tab-ir')[0], `${tag} choosing a pin adds the Infrared tab`);
+  ok([...$t('hw-ir-tx')[0].options].every((o) => o.value !== '6') && [...$t('hw-ir-rx')[0].options].every((o) => o.value !== '7'), `${tag} one pin cannot be both`);
+  await tab('pins'); ok(!row(7) && !row(6), `${tag} infrared pins are not listed as keys`);
+  await tab('ir');
+  ok(/Press .Apply to board. first/.test($t('ir-unsaved')[0].textContent) && $t('ir-learn')[0].disabled, `${tag} learning waits until the board knows the pins`);
+  d.getElementById('apply').click(); await sleep(500); await tab('ir');
+  ok(!$t('ir-unsaved')[0] && !$t('ir-learn')[0].disabled && $t('ir-slot').length === 16, `${tag} after Apply: learning is possible, 16 empty slots listed`);
+  ok($t('ir-slot').every((r) => /empty/.test(r.textContent)) && !$t('ir-send')[0], `${tag} nothing stored yet`);
+  $t('ir-learn')[0].click(); await sleep(150);
+  ok(!!$t('ir-listening')[0] && !!$t('ir-cancel')[0], `${tag} the page waits for a signal`);
+  await sleep(1800);
+  ok(!!$t('ir-got')[0] && /67 pulses, NEC a=04 c=08/.test($t('ir-got')[0].textContent), `${tag} a signal was heard and described [${$t('ir-got')[0] && $t('ir-got')[0].textContent}]`);
+  ok($t('ir-slot-pick')[0].value === '0' && $t('ir-name')[0].value === 'Signal 1', `${tag} the first free slot and a default name are offered`);
+  $t('ir-name')[0].value = 'TV power'; fire($t('ir-name')[0], 'input'); $t('ir-test-draft')[0].click(); await sleep(100);
+  $t('ir-save')[0].click(); await sleep(200);
+  ok(!$t('ir-got')[0] && /TV power/.test($t('ir-slot')[0].textContent) && /NEC a=04 c=08/.test($t('ir-slot')[0].textContent) && /38 kHz/.test($t('ir-slot')[0].textContent), `${tag} the signal is stored in slot 1 with its name and description`);
+  ok(!!$t('ir-send', $t('ir-slot')[0])[0] && !$t('ir-send', $t('ir-slot')[1])[0], `${tag} only a stored slot can be sent`);
+  noOverflow(tag + ' infrared tab');
+  // cancel path
+  $t('ir-learn')[0].click(); await sleep(150); $t('ir-cancel')[0].click(); await sleep(100);
+  ok(!!$t('ir-learn')[0] && !$t('ir-listening')[0], `${tag} learning can be cancelled`);
+  // import: IR Capsule state file, two named signals; one draft is skipped
+  const necRaw = (a, c) => { const r = [9000, 4500], bits = (a | ((a ^ 255) << 8) | (c << 16) | ((c ^ 255) << 24)) >>> 0; for (let i = 0; i < 32; i++) r.push(560, (bits >>> i) & 1 ? 1690 : 560); r.push(560); return r; };
+  const file = JSON.stringify({ sig: [{ id: 1, st: 1, khz: 38, n: 67, name: 'Left' }, { id: 2, st: 0, khz: 38, n: 67, name: '' }, { id: 3, st: 1, khz: 38, n: 67, name: 'Right' }], raw: { 1: necRaw(1, 0x51), 2: necRaw(1, 1), 3: necRaw(1, 0x50) } });
+  const n = await S.importIr(file); await sleep(50);
+  ok(n === 2 && $t('ir-slot').filter((r) => !/empty/.test(r.textContent)).length === 3 && /Left/.test($t('ir-slot')[1].textContent) && /Right/.test($t('ir-slot')[2].textContent), `${tag} an imported file fills the next empty slots (drafts skipped)`);
+  $t('ir-del', $t('ir-slot')[1])[0].click(); await sleep(150);
+  ok(/empty/.test($t('ir-slot')[1].textContent), `${tag} a slot can be deleted`);
+  // the Send infrared action
+  await tab('keys'); $t('key-cell')[0].click(); await sleep(50);
+  ok([...$t('act-type')[0].options].some((o) => o.value === '15'), `${tag} "Send infrared" is offered once there is a transmit pin`);
+  setSel($t('act-type')[0], 15); await sleep(50);
+  ok(S.cfg.keymap[0][S.sel.pin].type === 15 && !!$t('act-param')[0] && !!$t('ir-repeat')[0], `${tag} the action has a slot and a repeat choice`);
+  setSel($t('act-param')[0], 0); setSel($t('ir-repeat')[0], 12); await sleep(50);
+  ok(S.cfg.keymap[0][S.sel.pin].param === ((12 << 8) | 0) && /IR1/.test($t('key-cell')[0].textContent), `${tag} slot 1, repeating every 120 ms: stored and shown on the key [${S.cfg.keymap[0][S.sel.pin].param}]`);
+  setSel($t('act-param')[0], 1); await sleep(50);
+  ok(!!$t('ir-slot-empty')[0], `${tag} an empty slot is flagged`);
+  setSel($t('act-param')[0], 0); await sleep(50);
+  d.getElementById('apply').click(); await sleep(500);
+  const back = await S.dev.readConfig();
+  ok(back.keymap[0][S.sel.pin].type === 15 && back.irTx === 7 && back.irRx === 6 && back.led.idle === true, `${tag} pins, LED choice and the action reach the board`);
+  // removing the transmit pin removes the actions that need it
+  await tab('hw'); setSel($t('hw-ir-tx')[0], 255); await sleep(50);
+  ok(S.cfg.irTx === 255 && S.cfg.keymap.every((pl) => pl.every((a) => a.type !== 15)), `${tag} no transmit pin: IR actions are removed`);
+  noOverflow(tag);
+}
+
+async function switchFlow() {
+  [w, d] = await open(390, 'lang=en'); S = w.__tapdeck; const tag = '[switch]'; await tab('pins');
+  ok([...$t('role', row(5))[0].options].some((o) => o.value === '7'), `${tag} a pin can be a switch position`);
+  setSel($t('role', row(5))[0], 7); await sleep(50); setSel($t('role', row(6))[0], 7); await sleep(50); setSel($t('role', row(7))[0], 7); await sleep(50);
+  ok([5, 6, 7].map((g) => S.cfg.pins.find((q, i) => S.info.pins[i].gpio === g).peer).join() === '1,2,3', `${tag} each position gets the next layer (B, C, D)`);
+  ok(!!$t('switch-layer', row(5))[0] && !!$t('pin-wiring', row(5))[0], `${tag} a position has wiring and a layer choice`);
+  setSel($t('role', row(10))[0], 7); await sleep(50);
+  ok(S.cfg.pins.filter((q) => q.role === 7).length === 3 && /already have a switch position/.test(d.getElementById('msg').textContent), `${tag} a fourth position is refused: only layers B, C, D can be selected`);
+  setSel($t('switch-layer', row(5))[0], 3); await sleep(50);
+  ok([5, 6, 7].map((g) => S.cfg.pins.find((q, i) => S.info.pins[i].gpio === g).peer).join() === '3,2,1', `${tag} choosing a layer another position has swaps the two`);
+  await tab('keys');
+  ok($t('key-cell').every((c) => !/GPIO05|GPIO06|GPIO07/.test(c.textContent)), `${tag} switch positions are not keys`);
+  d.getElementById('apply').click(); await sleep(500);
+  const back = await S.dev.readConfig();
+  ok(back.pins.filter((q) => q.role === 7).length === 3, `${tag} the switch reaches the board`);
+  noOverflow(tag);
+}
+
 try {
   await main(1000, 'en'); ok(true, 'finished 1000 run');
   await main(390, 'en');
@@ -263,6 +335,8 @@ try {
   await main(390, 'zh-CN');
   await hardwareFlow();
   await matrixFlow();
+  await infraredFlow();
+  await switchFlow();
   await updateFlow();
 } catch (e) { ok(false, 'exception: ' + e.stack); }
 out.push(fails ? `${fails} FAILED` : 'ALL PASS');

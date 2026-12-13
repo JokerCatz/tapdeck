@@ -69,7 +69,7 @@ void tdk_input_tick(tdk_input_t *s, uint32_t levels, const uint16_t *adc, tdk_ev
     for (int i = 0; i < TDK_NPINS; i++) {
         const tdk_pin_cfg_t *c = &s->cfg[i];
         switch (c->role) {
-        case TDK_ROLE_BUTTON: {
+        case TDK_ROLE_BUTTON: case TDK_ROLE_SWITCH: {
             int lvl = (levels >> i) & 1;
             int down = c->invert ? lvl : !lvl;
             int cur = (s->pressed >> i) & 1;
@@ -135,6 +135,10 @@ int tdk_cfg_validate(const tdk_pin_cfg_t *cfg, char *err, size_t errlen)
         }
         if (!terminated) return fail(err, errlen, i, "name not terminated");
         if ((c->role == TDK_ROLE_MROW || c->role == TDK_ROLE_MCOL) && c->peer >= TDK_MX_MAX) return fail(err, errlen, i, "bad matrix position");
+        if (c->role == TDK_ROLE_SWITCH) {
+            if (c->peer < 1 || c->peer >= 4) return fail(err, errlen, i, "a switch selects layer 2, 3 or 4");
+            for (int j = 0; j < i; j++) if (cfg[j].role == TDK_ROLE_SWITCH && cfg[j].peer == c->peer) return fail(err, errlen, i, "two switch positions select the same layer");
+        }
         if (c->role == TDK_ROLE_ANALOG && tdk_pin_info[i].adc_ch < 0) return fail(err, errlen, i, "no analog input on this pin");
         if (c->role == TDK_ROLE_ENC_A || c->role == TDK_ROLE_ENC_B) {
             int want = c->role == TDK_ROLE_ENC_A ? TDK_ROLE_ENC_B : TDK_ROLE_ENC_A;

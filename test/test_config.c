@@ -6,6 +6,7 @@
 #include "../main/mapper.h"
 #include "../main/typer.h"
 #include "../main/analog_out.h"
+#include "../main/led_pattern.h"
 
 static char err[96];
 static tdk_config_t c, out;
@@ -31,7 +32,7 @@ static void t_rejects(void)
     tdk_config_t b = c; b.device_name[0] = 'X';
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "crc"));      // content changed, crc stale
     b = c; b.magic = 0; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "magic"));
-    b = c; b.version = 7; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "version"));
+    b = c; b.version = 8; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "version"));
     // corrupted but re-signed content must still fail validation
     b = c; b.keymap[0][0] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 0xF0 }; tdk_config_finalize(&b);
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "bad action"));
@@ -295,8 +296,94 @@ static void t_matrix_cfg(void)
     ev(TDK_EV_BTN_DOWN, TDK_NBTN); EXPECT("");   // outside the button space
 }
 
+// two pins that are neither BOOT nor the LED, so a test can use them as keys, switch positions or infrared pins
+static int free_pin(int k)
+{
+    for (int i = 0, seen = 0; i < TDK_NPINS; i++) {
+        int g = tdk_pin_info[i].gpio;
+        if (g == tdk_chip_defaults.boot_gpio || g == tdk_chip_defaults.led_gpio || (tdk_pin_info[i].flags & TDK_PINF_INPUT_ONLY)) continue;
+        if (seen++ == k) return i;
+    }
+    return -1;
+}
+
+static void t_v7(void)
+{
+    char err[96]; tdk_config_t x, out2;
+    tdk_config_default(&c);
+    assert(c.ir_tx_gpio == 0xFF && c.ir_rx_gpio == 0xFF && (c.led_flags & (TDK_LEDF_LAYER | TDK_LEDF_TRIGGER | TDK_LEDF_NOIDLE)) == (TDK_LEDF_LAYER | TDK_LEDF_TRIGGER | TDK_LEDF_NOIDLE));
+    int a = free_pin(0), b = free_pin(1), d = free_pin(2);
+    // an IR key needs a transmit pin, a valid slot and a valid repeat time
+    x = c; x.keymap[0][TDK_SRC_BTN(a)] = (tdk_action_t){ .type = TDK_ACT_IR, .param = 3 }; tdk_config_finalize(&x);
+    assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1 && strstr(err, "transmit"));
+    x.pins[a] = (tdk_pin_cfg_t){ .role = TDK_ROLE_BUTTON, .pull = TDK_PULL_UP, .debounce_ms = 5 };
+    x.ir_tx_gpio = (uint8_t)tdk_pin_info[b].gpio; tdk_config_finalize(&x);
+    assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == 0);
+    x.keymap[0][TDK_SRC_BTN(a)].param = TDK_NIR; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);       // no such slot
+    x.keymap[0][TDK_SRC_BTN(a)].param = (uint16_t)((12 << 8) | 2); tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == 0);   // repeat every 120 ms
+    x.keymap[0][TDK_SRC_BTN(a)].param = (uint16_t)((3 << 8) | 2); tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);    // 30 ms is too fast
+    x.keymap[0][TDK_SRC_BTN(a)].param = (uint16_t)((101 << 8) | 2); tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    // the long-press action may be an IR signal too, but needs the pin as well
+    x = c; x.pins[a] = (tdk_pin_cfg_t){ .role = TDK_ROLE_BUTTON, .pull = TDK_PULL_UP, .debounce_ms = 5 }; x.hold[0][a] = (tdk_action_t){ .type = TDK_ACT_IR, .param = 1 }; tdk_config_finalize(&x);
+    assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    // the infrared pins: not a key, not the LED or BOOT, not both the same, not an unknown GPIO; the receiver may sit on an input-only pin, the transmitter may not
+    x = c; x.ir_tx_gpio = (uint8_t)tdk_pin_info[a].gpio; x.ir_rx_gpio = (uint8_t)tdk_pin_info[b].gpio; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == 0);
+    x.ir_rx_gpio = x.ir_tx_gpio; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    x.ir_rx_gpio = 0xFF; x.pins[a] = (tdk_pin_cfg_t){ .role = TDK_ROLE_BUTTON, .pull = TDK_PULL_UP, .debounce_ms = 5 }; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    x = c; x.ir_tx_gpio = tdk_chip_defaults.boot_gpio; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    x = c; x.ir_tx_gpio = 49; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    // LED flags: bit 7 is not defined
+    x = c; x.led_flags |= 0x80; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    // selector switch: layers 2..4 (peer 1..3), each once; it is not a key
+    x = c;
+    x.pins[a] = (tdk_pin_cfg_t){ .role = TDK_ROLE_SWITCH, .pull = TDK_PULL_UP, .debounce_ms = 5, .peer = 1 };
+    x.pins[b] = (tdk_pin_cfg_t){ .role = TDK_ROLE_SWITCH, .pull = TDK_PULL_UP, .debounce_ms = 5, .peer = 2 };
+    tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == 0);
+    x.pins[b].peer = 1; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1 && strstr(err, "same layer"));
+    x.pins[b].peer = 0; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    x.pins[b].peer = 4; tdk_config_finalize(&x); assert(tdk_config_check(&x, sizeof x, &out2, err, sizeof err) == -1);
+    // the mapper: positions set the layer; the highest active one wins; none = layer 0; a switch makes no output
+    tdk_config_default(&c);
+    c.pins[a] = (tdk_pin_cfg_t){ .role = TDK_ROLE_SWITCH, .pull = TDK_PULL_UP, .debounce_ms = 5, .peer = 1 };
+    c.pins[b] = (tdk_pin_cfg_t){ .role = TDK_ROLE_SWITCH, .pull = TDK_PULL_UP, .debounce_ms = 5, .peer = 2 };
+    c.pins[d] = (tdk_pin_cfg_t){ .role = TDK_ROLE_BUTTON, .pull = TDK_PULL_UP, .debounce_ms = 5 };
+    c.keymap[0][TDK_SRC_BTN(d)] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 4 };
+    c.keymap[1][TDK_SRC_BTN(d)] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 5 };
+    c.keymap[2][TDK_SRC_BTN(d)] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 6 };
+    tdk_config_finalize(&c);
+    start(); log_[0] = 0;
+    ev(TDK_EV_BTN_DOWN, a); assert(m.layer == 1); EXPECT("");
+    ev(TDK_EV_BTN_DOWN, d); ev(TDK_EV_BTN_UP, d); EXPECT("+2:5 -2:5 ");
+    ev(TDK_EV_BTN_DOWN, b); assert(m.layer == 2);
+    ev(TDK_EV_BTN_UP, b); assert(m.layer == 1);
+    ev(TDK_EV_BTN_UP, a); assert(m.layer == 0);
+    ev(TDK_EV_BTN_DOWN, d); ev(TDK_EV_BTN_UP, d); EXPECT("+2:4 -2:4 ");
+    ev(TDK_EV_BTN_DOWN, a); ev(TDK_EV_BTN_DOWN, b); ev(TDK_EV_BTN_UP, b); ev(TDK_EV_BTN_UP, a); assert(m.layer == 0);
+    // a key can still change the layer afterwards: the last change wins
+    ev(TDK_EV_BTN_DOWN, a); assert(m.layer == 1);
+}
+
+static void t_led_pattern(void)
+{
+    tdk_lp_t p; memset(&p, 0, sizeof p);
+    assert(tdk_lp_state(&p, 0) == -1);                                 // idle
+    tdk_lp_layer(&p, 1000, 1);                                          // 1 long + 2 short
+    assert(tdk_lp_state(&p, 1000) == 1 && tdk_lp_state(&p, 1399) == 1);  // long on 400 ms
+    assert(tdk_lp_state(&p, 1400) == 0 && tdk_lp_state(&p, 1649) == 0);  // off 250 ms
+    assert(tdk_lp_state(&p, 1650) == 1 && tdk_lp_state(&p, 1749) == 1);  // first short on 100 ms
+    assert(tdk_lp_state(&p, 1750) == 0 && tdk_lp_state(&p, 1929) == 0);
+    assert(tdk_lp_state(&p, 1930) == 1);                                // second short
+    tdk_lp_flash(&p, 1940); assert(tdk_lp_state(&p, 1940) == 1);          // a flash does not cut the layer pattern: still the second short
+    assert(tdk_lp_state(&p, 2030) == 0);
+    assert(tdk_lp_state(&p, 5000) == -1);                              // finished
+    tdk_lp_flash(&p, 6000); assert(tdk_lp_state(&p, 6000) == 1 && tdk_lp_state(&p, 6079) == 1 && tdk_lp_state(&p, 6080) == 0 && tdk_lp_state(&p, 6200) == -1);
+    tdk_lp_layer(&p, 0, 9); assert(p.n == 5);                           // clamped: 1 long + 4 short
+    tdk_lp_layer(&p, 0, -1); assert(p.n == 2);
+}
+
 int main(void)
 {
+    t_v7(); t_led_pattern();
     t_matrix_cfg();
     t_default_and_roundtrip(); t_rejects(); t_layout(); t_analog_map(); t_mapper(); t_hold(); t_validate_new(); t_aout(); t_typer();
     puts("config + mapper: all tests passed");
