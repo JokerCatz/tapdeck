@@ -19,7 +19,8 @@ Target hardware: **ESP32-C3, ESP32-S3 and classic ESP32** (4 MB flash, USB power
 | 9 | Multi-chip: C3, S3, ESP32 (pin tables per chip, BOOT / LED settings, WS2812, board catalog, wrong-chip OTA protection) | done; C6 / C5 built, untested |
 | 10 | Key matrix up to 8 x 8 (config v6), step-by-step page (Hardware, Pins, Layout, Keys, Device) | done; electrical scan not tried with real switches |
 | 11 | First release 0.1.0 | published; releases are meant to be rare |
-| 13 | Release 0.2.0 (config v7: infrared, selector switch, LED patterns) | published with this step |
+| 13 | Release 0.2.0 (config v7: infrared, selector switch, LED patterns) | published |
+| 14 | Config v8: "only one key at a time" for hardware that cannot tell simultaneous keys apart (no Fn then) | done in code and tests; not released yet |
 | 12 | For boards that replace a remote control (config v7): send stored infrared signals (RMT carrier, learn from a receiver on the page, import IR Capsule files), selector switch to pick the layer, LED blink patterns for layer changes and key presses | done in code, host and page tests pass, all five chips build; **not tried on hardware** (no infrared LED, receiver or switch wired yet) |
 
 ## Future plans (NOT implemented, deliberately)

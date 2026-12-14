@@ -22,7 +22,7 @@ const toV5 = (b6) => {
 };
 const e = emptyConfig(); e.name = 'bench'; e.keymap[0][3] = { type: ACT.KEY, param: 0x0204 }; e.pins[9].role = 1;
 const enc = encodeConfig(e);
-ok(enc.length === CFG_SIZE && CFG_SIZE === 3669, 'encoded size is 3669');
+ok(enc.length === CFG_SIZE && CFG_SIZE === 3670, 'encoded size is 3670');
 ok(eq(decodeConfig(enc), e), 'encode -> decode round trip');
 { const t = emptyConfig(); t.text = ['Hello:/_(x)~', 'z'.repeat(127)]; t.keymap[4][3] = { type: ACT.TYPE_TEXT, param: 1 };
   ok(eq(decodeConfig(encodeConfig(t)), t), 'text slots survive a round trip');
@@ -56,7 +56,7 @@ if (process.argv[2]) {   // blob written by the C firmware code: the JS codec mu
 
 // chips: sizes, tables, round trips, migration from version 4, conversion between chips
 {
-  ok(geom(5).size === 3669 && geom(9).size === 5415 && geom(0).size === 4736 && geom(13).size === 4542 && geom(23).size === 4348, 'config sizes per chip match the firmware (3669 / 5415 / 4736 / 4542 / 4348)');
+  ok(geom(5).size === 3670 && geom(9).size === 5416 && geom(0).size === 4737 && geom(13).size === 4543 && geom(23).size === 4349, 'config sizes per chip match the firmware (3670 / 5416 / 4737 / 4543 / 4349)');
   for (const id of [5, 9, 0]) {
     const c = emptyConfig(id); c.name = 'x'; c.boot = id === 5 ? 9 : 255; c.led = { type: LED.WS2812, gpio: CHIPS[id].pins[3][0], low: false, order: 5, layer: false, flash: true, idle: true }; c.board = 7; c.irTx = CHIPS[id].pins[4][0]; c.irRx = id === 5 ? 255 : CHIPS[id].pins[5][0];
     c.pins[1] = { role: ROLE.BUTTON, pull: 1, invert: 0, debounce: 5, peer: 0, detent: 1, name: 'k' }; c.keymap[2][1] = { type: ACT.KEY, param: 9 };
@@ -168,7 +168,7 @@ ok(r1.fw === r2.fw && r3.npins === 13, 'concurrent requests are serialized');
 {
   // v6 -> v7: a version 6 blob (no infrared bytes) opens with the pins and keys intact, no infrared pins, the new LED defaults
   const c = emptyConfig(5); c.name = 'old'; c.pins[1] = { role: ROLE.BUTTON, pull: 1, invert: 0, debounce: 5, peer: 0, detent: 1, name: 'k' }; c.keymap[0][1] = { type: ACT.KEY, param: 4 };
-  const b7 = encodeConfig(c), g = geom(5), b6 = new Uint8Array(b7.length - 2); b6.set(b7.subarray(0, 36)); b6.set(b7.subarray(38), 36); b6[2] = 6; b6[31] &= 0x0F;
+  const b7 = encodeConfig(c), g = geom(5), b6 = new Uint8Array(b7.length - 3); b6.set(b7.subarray(0, 36)); b6.set(b7.subarray(38, b7.length - 1), 36); b6[2] = 6; b6[31] &= 0x0F;
   new DataView(b6.buffer).setUint16(4, b6.length, true); new DataView(b6.buffer).setUint32(6, crc32(b6.subarray(10)), true);
   const m = decodeConfig(b6);
   ok(m.name === 'old' && m.irTx === 255 && m.irRx === 255 && m.led.layer && m.led.flash && !m.led.idle && m.pins[1].role === ROLE.BUTTON && m.keymap[0][1].param === 4, 'version 6 -> 7: infrared pins none, LED blink choices on, the rest intact');
@@ -220,4 +220,16 @@ if (fs.existsSync('firmware/latest.json')) {
   ok(Object.keys(j.images || {}).length === Object.keys(CHIPS).length, 'latest.json lists an image for every supported chip');
 }
 ok(cmpVersion('2026.12.08.2', '2026.12.08.10') === -1 && cmpVersion('2026.12.09.1', '2026.12.08.9') === 1 && cmpVersion('2026.12.08', '2026.12.08.1') === -1 && cmpVersion('0.2', '2026.12.08.1') === -1 && cmpVersion('1.2', '1.2') === 0, 'version compare: dates, several builds a day, old numbers');
+
+// ---- version 8: one key at a time ----
+{
+  const c = emptyConfig(5); c.name = 'v7'; c.pins[1] = { role: ROLE.BUTTON, pull: 1, invert: 0, debounce: 5, peer: 0, detent: 1, name: 'k' }; c.keymap[0][1] = { type: ACT.KEY, param: 4 };
+  const b8 = encodeConfig(c), b7 = b8.slice(0, b8.length - 1); b7[2] = 7;
+  new DataView(b7.buffer).setUint16(4, b7.length, true); new DataView(b7.buffer).setUint32(6, crc32(b7.subarray(10)), true);
+  const m = decodeConfig(b7);
+  ok(m.oneKey === false && m.name === 'v7' && m.keymap[0][1].param === 4, 'version 7 -> 8: one-key-at-a-time off, the rest intact');
+  const x = emptyConfig(5); x.oneKey = true; const y = decodeConfig(encodeConfig(x));
+  ok(y.oneKey === true && encodeConfig(x)[geom(5).off.flags] === 1 && encodeConfig(x).length === geom(5).size, 'the flag round trips and sits in the last byte');
+  const z = emptyConfig(9); z.oneKey = true; ok(convertConfig(z, 5).cfg.oneKey === true, 'a chip change keeps the choice');
+}
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS'); process.exit(fail ? 1 : 0);

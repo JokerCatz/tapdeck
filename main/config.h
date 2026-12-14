@@ -14,7 +14,7 @@
 #define TDK_SRC_CW(pin) (TDK_NPINS + (pin))
 #define TDK_SRC_CCW(pin) (2 * TDK_NPINS + (pin))
 #define TDK_CFG_MAGIC 0x4B54                  // "TK"
-#define TDK_CFG_VERSION 7
+#define TDK_CFG_VERSION 8
 #define TDK_DEVNAME_LEN 16
 #define TDK_NHOSTS 3         // bonded computers/phones: each has its own BLE address; Fn hotkeys switch between them
 #define TDK_HOLD_DEFAULT 25  // long-press threshold in units of 10 ms (250 ms); valid 5..255
@@ -108,7 +108,10 @@ typedef struct __attribute__((packed)) {
     tdk_action_t hold[TDK_NPLANES][TDK_NBTN];    // long-press action of a button or matrix key (none = the key acts on press, as before)
     uint8_t hold_ms10[TDK_NBTN];                 // long-press threshold per button index, 5..255 x 10 ms
     tdk_analog2_t analog2[TDK_NPINS];
+    uint8_t input_flags;                         // bit 0 TDK_INF_ONE_KEY: only one key at a time (the first pressed wins); the Fn key is then not allowed
 } tdk_config_t;
+#define TDK_INF_ONE_KEY 0x01
+#define TDK_INF_MASK 0x01
 
 // The size depends on the chip's pin count (the page reads it from INFO). A layout change must bump TDK_CFG_VERSION and docs/config-format.md.
 #define TDK_CFG_SIZE ((unsigned)sizeof(tdk_config_t))

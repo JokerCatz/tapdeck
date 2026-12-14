@@ -32,7 +32,7 @@ static void t_rejects(void)
     tdk_config_t b = c; b.device_name[0] = 'X';
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "crc"));      // content changed, crc stale
     b = c; b.magic = 0; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "magic"));
-    b = c; b.version = 8; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "version"));
+    b = c; b.version = 9; assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "version"));
     // corrupted but re-signed content must still fail validation
     b = c; b.keymap[0][0] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 0xF0 }; tdk_config_finalize(&b);
     assert(tdk_config_check(&b, sizeof b, &out, err, sizeof err) == -1 && strstr(err, "bad action"));
@@ -363,6 +363,33 @@ static void t_v7(void)
     ev(TDK_EV_BTN_DOWN, a); assert(m.layer == 1);
 }
 
+static void t_one_key(void)
+{
+    tdk_config_t out; char err[96];
+    int a = free_pin(0), b = free_pin(1);
+    tdk_config_default(&c);
+    c.pins[a] = (tdk_pin_cfg_t){ .role = TDK_ROLE_BUTTON, .pull = TDK_PULL_UP, .debounce_ms = 5 };
+    c.pins[b] = (tdk_pin_cfg_t){ .role = TDK_ROLE_BUTTON, .pull = TDK_PULL_UP, .debounce_ms = 5 };
+    c.keymap[0][TDK_SRC_BTN(a)] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 4 };
+    c.keymap[0][TDK_SRC_BTN(b)] = (tdk_action_t){ .type = TDK_ACT_KEY, .param = 5 };
+    c.input_flags = TDK_INF_ONE_KEY; tdk_config_finalize(&c);
+    assert(tdk_config_check(&c, sizeof c, &out, err, sizeof err) == 0);
+    start(); log_[0] = 0;
+    ev(TDK_EV_BTN_DOWN, a); ev(TDK_EV_BTN_DOWN, b); EXPECT("+2:4 ");                 // the first wins, the second does nothing
+    ev(TDK_EV_BTN_UP, b); EXPECT("");                                                  // its release does nothing either
+    ev(TDK_EV_BTN_DOWN, b); EXPECT("");
+    ev(TDK_EV_BTN_UP, a); EXPECT("-2:4 ");
+    ev(TDK_EV_BTN_UP, b); EXPECT("");
+    ev(TDK_EV_BTN_DOWN, b); ev(TDK_EV_BTN_UP, b); EXPECT("+2:5 -2:5 ");                // free again: any key works
+    c.input_flags = 0; tdk_config_finalize(&c); start(); log_[0] = 0;                   // off: both at once
+    ev(TDK_EV_BTN_DOWN, a); ev(TDK_EV_BTN_DOWN, b); EXPECT("+2:4 +2:5 ");
+    // Fn needs a second key, so it is refused; so is an unknown flag
+    c.input_flags = TDK_INF_ONE_KEY; c.keymap[0][TDK_SRC_BTN(a)] = (tdk_action_t){ .type = TDK_ACT_FN }; tdk_config_finalize(&c);
+    assert(tdk_config_check(&c, sizeof c, &out, err, sizeof err) == -1 && strstr(err, "Fn"));
+    c.keymap[0][TDK_SRC_BTN(a)] = (tdk_action_t){ 0 }; c.input_flags = 2; tdk_config_finalize(&c);
+    assert(tdk_config_check(&c, sizeof c, &out, err, sizeof err) == -1 && strstr(err, "input flags"));
+}
+
 static void t_led_pattern(void)
 {
     tdk_lp_t p; memset(&p, 0, sizeof p);
@@ -383,7 +410,7 @@ static void t_led_pattern(void)
 
 int main(void)
 {
-    t_v7(); t_led_pattern();
+    t_v7(); t_one_key(); t_led_pattern();
     t_matrix_cfg();
     t_default_and_roundtrip(); t_rejects(); t_layout(); t_analog_map(); t_mapper(); t_hold(); t_validate_new(); t_aout(); t_typer();
     puts("config + mapper: all tests passed");

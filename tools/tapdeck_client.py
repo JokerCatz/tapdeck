@@ -16,7 +16,7 @@ NLAYERS = 4
 
 
 def geom(npins):
-    """Offsets that depend on the chip's pin count (config v7): 38 header bytes, pins 15 bytes each, 5 planes x NSRC sources x 3 bytes
+    """Offsets that depend on the chip's pin count (config v8): 38 header bytes, pins 15 bytes each, 5 planes x NSRC sources x 3 bytes
     (NSRC = 3 per pin + 64 matrix keys), analog 10 bytes per pin, layout 2 + 2 per button, text, long presses per button."""
     nsrc, nbtn = 3 * npins + 64, npins + 64
     pins = 38
@@ -27,7 +27,7 @@ def geom(npins):
     hold = text + 256
     hold_ms = hold + 5 * nbtn * 3
     analog2 = hold_ms + nbtn
-    return dict(nsrc=nsrc, pins=pins, keymap=keymap, analog=analog, layout=layout, text=text, hold=hold, hold_ms=hold_ms, analog2=analog2, size=analog2 + 9 * npins)
+    return dict(nsrc=nsrc, pins=pins, keymap=keymap, analog=analog, layout=layout, text=text, hold=hold, hold_ms=hold_ms, analog2=analog2, size=analog2 + 9 * npins + 1)
 
 
 def finalize(blob: bytearray) -> bytearray:

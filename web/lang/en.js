@@ -269,4 +269,8 @@ export default {
   'ir.wiringRx': 'Receiver (only needed to learn): a VS1838B or similar with three pins. Check your part’s datasheet: with the dome facing you, a VS1838B is OUT, GND, VCC from left to right. VCC to 3.3 V, GND to GND, OUT to the receiver pin; a 100 nF capacitor between VCC and GND close to it helps. Once your signals are saved you can take it off.',
   'ir.wiringLed': 'Status LED: a plain LED always needs a resistor (330 Ω to 1 kΩ): pin, resistor, LED, GND lights when the pin is high; 3.3 V, resistor, LED, pin lights when it is low (tick “lit when the pin is low”). An LED already on the board needs nothing.',
   'ir.wiringPower': 'Power: the ESP32 needs about 3.0 to 3.6 V. Two fresh AAA cells are right at the edge and the board may reset as they run down; a 3.3 V regulator or a lithium cell is safer. With Bluetooth on, batteries do not last long, so fit a physical power switch.',
+  'inp.title': 'Several keys at once',
+  'inp.oneKey': 'Only one key at a time',
+  'inp.help': 'Normally every key works together. Tick this for hardware that cannot tell keys apart (a remote control’s matrix without diodes, unknown boards): the first key pressed wins, every other key is ignored until you let go of it. The Fn key cannot work like this, because it needs a second key, so it is switched off.',
+  'keys.fnOff': 'The Fn key is not available while “Only one key at a time” is on (Hardware tab).',
 };

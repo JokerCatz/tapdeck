@@ -54,7 +54,7 @@ export const chipName = (id) => (CHIPS[id] ? CHIPS[id].name : `chip ${id}`);
 // "Buttons" are the pins followed by the 64 matrix keys (button index N + row * 8 + column); sources are the buttons' pins, encoder CW, encoder CCW, then matrix keys.
 const offsetsOf = (n, nb, nsrc) => {
   const keymap = 38 + 15 * n, analog = keymap + 5 * nsrc * 3, layout = analog + 10 * n, text = layout + 2 + 2 * nb, hold = text + NTEXT * TEXT_LEN, holdMs = hold + 5 * nb * 3, analog2 = holdMs + nb;
-  return { mode: 10, boot: 11, ledType: 12, ledGpio: 13, name: 14, ledFlags: 31, boardId: 32, mxMode: 34, mxDebounce: 35, irTx: 36, irRx: 37, pins: 38, keymap, analog, layout, text, hold, holdMs, analog2, size: analog2 + 9 * n };
+  return { mode: 10, boot: 11, ledType: 12, ledGpio: 13, name: 14, ledFlags: 31, boardId: 32, mxMode: 34, mxDebounce: 35, irTx: 36, irRx: 37, pins: 38, keymap, analog, layout, text, hold, holdMs, analog2, flags: analog2 + 9 * n, size: analog2 + 9 * n + 1 };
 };
 export function geom(chip) {
   const C = CHIPS[chip];
@@ -63,11 +63,11 @@ export function geom(chip) {
   return { chip, C, npins: n, nbtn: nb, nsrc, size: off.size, gpios: C.pins.map((p) => p[0]), off };
 }
 // The layout of version 6 (before the infrared pins): the v5 migration builds it, then the v6 one adds the two bytes.
-const offsetsOf6 = (n, nb, nsrc) => { const o = offsetsOf(n, nb, nsrc), d = (k) => k - 2; return { keymap: d(o.keymap), analog: d(o.analog), layout: d(o.layout), text: d(o.text), hold: d(o.hold), holdMs: d(o.holdMs), analog2: d(o.analog2), size: d(o.size) }; };
+const offsetsOf6 = (n, nb, nsrc) => { const o = offsetsOf(n, nb, nsrc), d = (k) => k - 2; return { keymap: d(o.keymap), analog: d(o.analog), layout: d(o.layout), text: d(o.text), hold: d(o.hold), holdMs: d(o.holdMs), analog2: d(o.analog2), size: d(o.size) - 1 }; };
 // The layout of version 5 (no matrix): only the migration needs it.
 const offsetsV5 = (n) => { const nsrc = 3 * n, keymap = 34 + 15 * n, analog = keymap + 5 * nsrc * 3, layout = analog + 10 * n, text = layout + 2 + 2 * n, hold = text + NTEXT * TEXT_LEN, holdMs = hold + 5 * n * 3, analog2 = holdMs + n; return { keymap, analog, layout, text, hold, holdMs, analog2, size: analog2 + 9 * n }; };
 // The chip the page is working with now (the connected board, or the one picked offline). Live bindings: importers always see the current values.
-export let CHIP = 5, NPINS = 13, NBTN = 77, NSRC = 103, CFG_SIZE = 3669, NADC = 5, PIN_GPIO = geom(5).gpios;
+export let CHIP = 5, NPINS = 13, NBTN = 77, NSRC = 103, CFG_SIZE = 3670, NADC = 5, PIN_GPIO = geom(5).gpios;
 export function setChip(chip) { const g = geom(chip); CHIP = chip; NPINS = g.npins; NBTN = g.nbtn; NSRC = g.nsrc; CFG_SIZE = g.size; NADC = g.C.nadc; PIN_GPIO = g.gpios; return g; }
 export const pinIndex = (chip, gpio) => geom(chip).gpios.indexOf(gpio);
 // Source indexes of the keymap: a button (pin, or matrix key N + row * 8 + column), an encoder turn.
@@ -89,6 +89,7 @@ export function emptyConfig(chip = CHIP) {
   const g = geom(chip), n = g.npins, C = g.C;
   return {
     chip, board: 0, gamepadMode: 0, name: 'tapdeck', mxMode: MX.ROWS_DRIVEN, mxDebounce: 5,   // matrix: diode direction and debounce (ms)
+    oneKey: false,   // only one key at a time (the first pressed wins); for hardware that cannot tell keys apart. Not together with an Fn key
     irTx: 255, irRx: 255,   // GPIO of the infrared LED driver and of a receiver used to learn signals (255 = none)
     boot: C.boot, led: { ...C.led, layer: true, flash: true, idle: false },   // layer: 1 long + N short flashes after a layer change; flash: a short flash when a key sends something; idle: the burst every 10 s | boot: GPIO of the BOOT button (255 none); led: { type, gpio (255 none), low (plain LED lights when the pin is low), order (WS2812) }
     pins: Array.from({ length: n }, () => ({ role: 0, pull: 0, invert: 0, debounce: 5, peer: 0, detent: 1, name: '' })),
@@ -104,12 +105,15 @@ export function emptyConfig(chip = CHIP) {
 
 // Older saved configs: MIGRATIONS[v] turns a blob of version v into version v + 1 (bytes in, bytes out, CRC and size fixed up by the step).
 // A format change adds its step here and bumps CFG_VERSION. Versions up to 4 only existed for the ESP32-C3.
-export const CFG_VERSION = 7;
+export const CFG_VERSION = 8;
 const V4 = { size: 1553, pins: 34, holdMs: 1423, analog2: 1436 };
 const seal = (o, version) => { o[2] = version; new DataView(o.buffer).setUint16(4, o.length, true); new DataView(o.buffer).setUint32(6, crc32(o.subarray(10)), true); return o; };
 export const MIGRATIONS = {
+  7(b) {   // v7 -> v8: one flag byte appended (one key at a time: off)
+    const o = new Uint8Array(b.length + 1); o.set(b); return seal(o, 8);
+  },
   6(b) {   // v6 -> v7: two infrared GPIOs in the header (none); LED flags get the layer blink and the key flash on, the 10 s burst off (as a fresh board)
-    const n = geom(b[3]).npins, o7 = offsetsOf(n, n + NMKEY, 3 * n + NMKEY), o = new Uint8Array(o7.size);
+    const n = geom(b[3]).npins, o7 = offsetsOf(n, n + NMKEY, 3 * n + NMKEY), o = new Uint8Array(o7.size - 1);
     o.set(b.subarray(0, 36)); o[36] = 255; o[37] = 255; o.set(b.subarray(36), 38);
     o[31] |= 0x70;
     return seal(o, 7);
@@ -170,7 +174,7 @@ export function decodeConfig(b) {
   const c = emptyConfig(g.chip);
   c.gamepadMode = b[OFF.mode];
   c.boot = b[OFF.boot]; c.led = { type: b[OFF.ledType], gpio: b[OFF.ledGpio], low: !!(b[OFF.ledFlags] & 1), order: (b[OFF.ledFlags] >> 1) & 7, layer: !!(b[OFF.ledFlags] & 0x10), flash: !!(b[OFF.ledFlags] & 0x20), idle: !(b[OFF.ledFlags] & 0x40) };
-  c.irTx = b[OFF.irTx]; c.irRx = b[OFF.irRx];
+  c.irTx = b[OFF.irTx]; c.irRx = b[OFF.irRx]; c.oneKey = !!(b[OFF.flags] & 1);
   c.board = v.getUint16(OFF.boardId, true);
   c.mxMode = b[OFF.mxMode]; c.mxDebounce = b[OFF.mxDebounce];
   let n = ''; for (let i = 0; i < 17 && b[OFF.name + i]; i++) n += String.fromCharCode(b[OFF.name + i]);
@@ -205,7 +209,7 @@ export function encodeConfig(c) {
   const b = new Uint8Array(g.size), v = new DataView(b.buffer);
   v.setUint16(0, 0x4B54, true); b[2] = CFG_VERSION; b[3] = g.chip; v.setUint16(4, g.size, true);
   b[OFF.mode] = c.gamepadMode;
-  b[OFF.boot] = c.boot; b[OFF.ledType] = c.led.type; b[OFF.ledGpio] = c.led.gpio; b[OFF.ledFlags] = (c.led.low ? 1 : 0) | (c.led.order << 1) | (c.led.layer ? 0x10 : 0) | (c.led.flash ? 0x20 : 0) | (c.led.idle ? 0 : 0x40); b[OFF.irTx] = c.irTx; b[OFF.irRx] = c.irRx; v.setUint16(OFF.boardId, c.board || 0, true);
+  b[OFF.boot] = c.boot; b[OFF.ledType] = c.led.type; b[OFF.ledGpio] = c.led.gpio; b[OFF.ledFlags] = (c.led.low ? 1 : 0) | (c.led.order << 1) | (c.led.layer ? 0x10 : 0) | (c.led.flash ? 0x20 : 0) | (c.led.idle ? 0 : 0x40); b[OFF.irTx] = c.irTx; b[OFF.irRx] = c.irRx; b[OFF.flags] = c.oneKey ? 1 : 0; v.setUint16(OFF.boardId, c.board || 0, true);
   b[OFF.mxMode] = c.mxMode; b[OFF.mxDebounce] = c.mxDebounce;
   for (let i = 0; i < Math.min(16, c.name.length); i++) b[OFF.name + i] = c.name.charCodeAt(i);
   for (let p = 0; p < NP; p++) {
@@ -239,7 +243,7 @@ export function encodeConfig(c) {
 export function convertConfig(src, toChip) {
   if (src.chip === toChip) return { cfg: src, dropped: [] };
   const from = geom(src.chip), to = geom(toChip), c = emptyConfig(toChip), dropped = [];
-  c.name = src.name; c.gamepadMode = src.gamepadMode; c.text = src.text.slice(); c.mxMode = src.mxMode; c.mxDebounce = src.mxDebounce;
+  c.name = src.name; c.gamepadMode = src.gamepadMode; c.text = src.text.slice(); c.mxMode = src.mxMode; c.mxDebounce = src.mxDebounce; c.oneKey = src.oneKey;
   // BOOT and the LED are properties of the board: the new chip keeps its own defaults (the blink choices stay)
   c.led.layer = src.led.layer; c.led.flash = src.led.flash; c.led.idle = src.led.idle;
   const map = from.gpios.map((g) => (g === c.boot || (c.led.type && g === c.led.gpio) ? -1 : to.gpios.indexOf(g)));

@@ -328,6 +328,27 @@ async function switchFlow() {
   noOverflow(tag);
 }
 
+async function oneKeyFlow() {
+  [w, d] = await open(390, 'lang=en'); S = w.__tapdeck; const tag = '[one key]'; await tab('pins');
+  setSel($t('role', row(5))[0], 1); await sleep(50); setSel($t('role', row(6))[0], 1); await sleep(50);
+  await tab('keys');
+  ok(!!$t('fn-pin')[0], `${tag} normally the Fn key can be chosen`);
+  setSel($t('fn-pin')[0], 5); await sleep(50);
+  ok(S.cfg.keymap[0].some((a) => a.type === 10), `${tag} an Fn key is set`);
+  await tab('hw');
+  ok(!!$t('input-card')[0] && !!$t('hw-onekey')[0] && !S.cfg.oneKey, `${tag} the Hardware tab has the choice, off by default`);
+  $t('hw-onekey')[0].click(); await sleep(80);
+  ok(S.cfg.oneKey === true && S.dirty && S.cfg.keymap.every((pl) => pl.every((a) => a.type !== 10)), `${tag} switching it on removes the Fn key`);
+  await tab('keys');
+  ok(!$t('fn-pin')[0] && !!$t('fn-off')[0], `${tag} the Keys tab says Fn is not available`);
+  $t('key-cell')[0].click(); await sleep(50);
+  ok(![...$t('act-type')[0].options].some((o) => o.value === '10') && !!$t('hold-type')[0] && ![...$t('hold-type')[0].options].some((o) => o.value === '10'), `${tag} neither the key action nor the long press offers Fn`);
+  d.getElementById('apply').click(); await sleep(500);
+  const back = await S.dev.readConfig();
+  ok(back.oneKey === true, `${tag} the choice reaches the board`);
+  noOverflow(tag);
+}
+
 try {
   await main(1000, 'en'); ok(true, 'finished 1000 run');
   await main(390, 'en');
@@ -337,6 +358,7 @@ try {
   await matrixFlow();
   await infraredFlow();
   await switchFlow();
+  await oneKeyFlow();
   await updateFlow();
 } catch (e) { ok(false, 'exception: ' + e.stack); }
 out.push(fails ? `${fails} FAILED` : 'ALL PASS');

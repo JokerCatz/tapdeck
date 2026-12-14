@@ -15,6 +15,7 @@ typedef struct {
     tdk_sink_t sink;
     uint8_t layer;                   // current layer 0..3
     uint8_t sw_mask;                 // selector-switch positions that are active, bit n = the position that selects layer n (1..3)
+    int16_t one_key;                 // one-key-at-a-time mode (cfg->input_flags): the button index that is held and owns the output, -1 = none
     uint8_t fn_cnt;                  // Fn keys held; while > 0 every other key uses the Fn plane
     tdk_action_t held[TDK_NSRC];     // the action each source resolved to when pressed, released with the same one
     struct {                         // a dual-function button waiting to be told tap from long press (at most one)

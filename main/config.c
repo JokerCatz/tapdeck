@@ -110,10 +110,12 @@ int tdk_config_check(const void *buf, size_t len, tdk_config_t *out, char *err, 
     if (tdk_cfg_validate(c.pins, err, errlen) != 0) return -1;
     if (tdk_cfg_validate_matrix(c.pins, c.mx_mode, err, errlen) != 0) return -1;
     if (c.mx_debounce < 1 || c.mx_debounce > TDK_DEBOUNCE_MAX) return fail(err, errlen, "bad matrix debounce", 0, 0);
+    if (c.input_flags & ~TDK_INF_MASK) return fail(err, errlen, "bad input flags", 0, 0);
     tdk_mx_geom_t mg; tdk_mx_geom(c.pins, c.mx_mode, &mg);
     for (int l = 0; l < TDK_NPLANES; l++)
         for (int s = 0; s < TDK_NSRC; s++) {
             if (check_action(c.keymap[l][s], err, errlen, l, s) != 0) return -1;
+            if (c.keymap[l][s].type == TDK_ACT_FN && (c.input_flags & TDK_INF_ONE_KEY)) return fail(err, errlen, "layer %d source %d: Fn key with one-key-at-a-time", l, s);
             if (c.keymap[l][s].type == TDK_ACT_IR && c.ir_tx_gpio == 0xFF) return fail(err, errlen, "layer %d source %d: infrared send without a transmit pin", l, s);
         }
     for (int i = 0; i < TDK_NPINS; i++) {
@@ -132,6 +134,7 @@ int tdk_config_check(const void *buf, size_t len, tdk_config_t *out, char *err, 
             if (!exists) return fail(err, errlen, "button %d: long press on something that is not a button", i, 0);
             if (check_action(a, err, errlen, l, i) != 0) return -1;
             if (a.type == TDK_ACT_IR && c.ir_tx_gpio == 0xFF) return fail(err, errlen, "button %d: infrared send without a transmit pin", i, 0);
+            if (a.type == TDK_ACT_FN && (c.input_flags & TDK_INF_ONE_KEY)) return fail(err, errlen, "button %d: Fn key with one-key-at-a-time", i, 0);
         }
     for (int i = 0; i < TDK_NBTN; i++) if (c.hold_ms10[i] < 5) return fail(err, errlen, "button %d: bad long-press time", i, 0);
     for (int i = 0; i < TDK_NPINS; i++) {

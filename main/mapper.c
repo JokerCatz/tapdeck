@@ -7,6 +7,7 @@ void tdk_map_init(tdk_map_t *m, const tdk_config_t *cfg, tdk_sink_t sink)
     memset(m, 0, sizeof *m);
     m->cfg = cfg;
     m->sink = sink;
+    m->one_key = -1;
 }
 
 uint8_t tdk_map_active_layers(const tdk_map_t *m)
@@ -109,6 +110,12 @@ void tdk_map_event(tdk_map_t *m, tdk_ev_t ev, uint32_t now)
         m->layer = l;
         return;
     }
+    if ((m->cfg->input_flags & TDK_INF_ONE_KEY) && (ev.type == TDK_EV_BTN_DOWN || ev.type == TDK_EV_BTN_UP)) {
+        // Hardware that cannot tell keys apart (a remote's matrix without diodes): the first key down owns the output, every other
+        // key is ignored until it is let go, and so is its release. A key that is still held when the owner lets go does not start late.
+        if (ev.type == TDK_EV_BTN_DOWN) { if (m->one_key >= 0 && m->one_key != ev.pin) return; m->one_key = ev.pin; }
+        else { if (m->one_key != ev.pin) return; m->one_key = -1; }
+    }
     switch (ev.type) {
     case TDK_EV_BTN_DOWN: press(m, TDK_SRC_BTN(ev.pin), 0, now); break;
     case TDK_EV_BTN_UP: release(m, TDK_SRC_BTN(ev.pin)); break;
@@ -120,6 +127,6 @@ void tdk_map_event(tdk_map_t *m, tdk_ev_t ev, uint32_t now)
 
 void tdk_map_release_all(tdk_map_t *m)
 {
-    m->pend.active = 0;
+    m->pend.active = 0; m->one_key = -1;
     for (int s = 0; s < TDK_NSRC; s++) release(m, s);
 }

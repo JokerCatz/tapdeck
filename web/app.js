@@ -221,6 +221,7 @@ const buttonsOf = (c) => {
 };
 const findFn = (c) => buttonsOf(c).find((b) => c.keymap[0][srcBtn(b)].type === ACT.FN) ?? -1;
 function enforceFn(c, fn) {
+  if (c.oneKey) fn = -1;   // one key at a time: there is no way to hold Fn and press another key
   for (let l = 0; l < NPLANES; l++) for (let s = 0; s < c.keymap[l].length; s++) {
     const a = c.keymap[l][s];
     if (a.type === ACT.RESERVED || a.type === ACT.FN || (a.type === ACT.IR && c.irTx === 255) || ((a.type === ACT.TYPE_TEXT || a.type === ACT.HOST) && l !== FN_PLANE)) c.keymap[l][s] = NONE();
@@ -228,7 +229,7 @@ function enforceFn(c, fn) {
   const isBtn = new Set(buttonsOf(c));
   for (let l = 0; l < NPLANES; l++) for (let p = 0; p < NBTN; p++) {   // long presses: buttons only, Fn only on the layers, text and host only in the Fn plane, never on the Fn key itself
     const a = c.hold[l][p];
-    if (!isBtn.has(p) || p === fn || a.type === ACT.RESERVED || (a.type === ACT.IR && c.irTx === 255) || (a.type === ACT.FN && l === FN_PLANE) || ((a.type === ACT.TYPE_TEXT || a.type === ACT.HOST) && l !== FN_PLANE)) c.hold[l][p] = NONE();
+    if (!isBtn.has(p) || p === fn || a.type === ACT.RESERVED || (a.type === ACT.IR && c.irTx === 255) || (a.type === ACT.FN && (l === FN_PLANE || c.oneKey)) || ((a.type === ACT.TYPE_TEXT || a.type === ACT.HOST) && l !== FN_PLANE)) c.hold[l][p] = NONE();
   }
   if (fn >= 0) for (let l = 0; l < NLAYERS; l++) c.keymap[l][srcBtn(fn)] = { type: ACT.FN, param: 0 };
 }
@@ -363,7 +364,15 @@ function matrixCard() {
   return card;
 }
 const readmeUrl = () => 'https://github.com/JokerCatz/tapdeck' + ({ 'zh-TW': '/blob/main/README.zh-TW.md', 'zh-CN': '/blob/main/README.zh-CN.md' }[getLang()] || '#readme');   // the guide, in the page's language
-function viewHardware() { return [h('p', { class: 'small', style: 'margin:0 0 .5rem' }, h('a', { href: readmeUrl(), target: '_blank', rel: 'noopener', 'data-t': 'readme-hw' }, t('help.readme'))), hardwareCard(), matrixCard(), irCard()]; }
+function viewHardware() { return [h('p', { class: 'small', style: 'margin:0 0 .5rem' }, h('a', { href: readmeUrl(), target: '_blank', rel: 'noopener', 'data-t': 'readme-hw' }, t('help.readme'))), hardwareCard(), matrixCard(), inputCard(), irCard()]; }
+
+// How several keys at once are treated: normally all of them work. Hardware that cannot tell keys apart (a remote's matrix without diodes) can be limited to one.
+function inputCard() {
+  const c = S.cfg;
+  return h('div', { class: 'card', 'data-t': 'input-card' }, h('h3', {}, t('inp.title')),
+    h('div', { class: 'row' }, chipCheck(t('inp.oneKey'), c.oneKey, (v) => { c.oneKey = v; normalize(c); S.sel = null; markDirty(); render(); }, 'hw-onekey')),
+    h('p', { class: 'small mute', style: 'margin:0' }, t('inp.help')));
+}
 
 // ----- hardware: board, BOOT button, LED -----
 // The board picked here is only a mask over the chip's pins plus the BOOT / LED defaults; "generic" shows every pin and lets you set BOOT / LED by hand.
@@ -632,7 +641,7 @@ function viewKeys() {
   const layerSeg = seg(planes.map((l) => [l, l === FN_PLANE ? 'Fn' : 'ABCD'[l]]), S.layer, (v) => { S.layer = v; S.sel = null; render(); }, 'layer');
   layerSeg.querySelectorAll('button').forEach((b, i) => { b.dataset.layerbtn = planes[i]; });
   const out = [
-    h('div', { class: 'card' },
+    c.oneKey ? h('div', { class: 'card', 'data-t': 'fn-off' }, h('p', { class: 'small mute', style: 'margin:0' }, t('keys.fnOff'))) : h('div', { class: 'card' },
       field(t('keys.fnKey'), sel([[-1, t('keys.fnNone')], ...btns.map((i) => [i, pinTitle(i)])], fn, (v) => setFn(+v), { 'data-t': 'fn-pin' })),
       h('p', { class: 'small mute', style: 'margin:0' }, t('keys.fnHelp'))),
     layerSeg,
@@ -715,7 +724,7 @@ function holdSection(sel0, src, enc) {
   if (enc) return '';
   const hd = c.hold[S.layer][pin], set = (type, param) => { hd.type = type; hd.param = param & 0xFFFF; render(); };
   const types = ACTION_TYPES.filter(([ty]) => actionOffered(ty));
-  if (S.layer !== FN_PLANE) types.splice(1, 0, [ACT.FN, 'fn']);
+  if (S.layer !== FN_PLANE && !S.cfg.oneKey) types.splice(1, 0, [ACT.FN, 'fn']);
   const typeSel = sel(types.map(([ty, id]) => [ty, t('act.' + id)]), hd.type, (v) => set(+v, defaults[+v] || 0), { 'data-t': 'hold-type' });
   const out = [h('h3', { class: 'sub' }, t('hold.title')), h('p', { class: 'small mute', style: 'margin:0' }, t('hold.help')), field(t('hold.action'), typeSel)];
   if (hd.type !== ACT.NONE) {
@@ -724,7 +733,7 @@ function holdSection(sel0, src, enc) {
   }
   return out;
 }
-const actionOffered = (ty) => ((ty !== ACT.TYPE_TEXT && ty !== ACT.HOST) || S.layer === FN_PLANE) && (ty !== ACT.IR || S.cfg.irTx !== 255);   // text and host only in the Fn plane; IR needs a transmit pin
+const actionOffered = (ty) => ((ty !== ACT.TYPE_TEXT && ty !== ACT.HOST) || S.layer === FN_PLANE) && (ty !== ACT.IR || S.cfg.irTx !== 255) && (ty !== ACT.FN || !S.cfg.oneKey);   // text and host only in the Fn plane; IR needs a transmit pin
 const defaults = { [ACT.IR]: 0, [ACT.KEY]: 0x04, [ACT.MOUSE]: 1, [ACT.WHEEL]: 1, [ACT.HWHEEL]: 1, [ACT.CONSUMER]: 0xE9, [ACT.GP_BTN]: 1, [ACT.GP_HAT]: 1, [ACT.GP_AXIS]: (4 << 8) | 127, [ACT.LAYER_GO]: 1, [ACT.LAYER_STEP]: 1, [ACT.TYPE_TEXT]: 0, [ACT.HOST]: 1, [ACT.FN]: 0 };
 
 // ----- infrared: the two pins (Hardware tab) and the signals (Infrared tab) -----

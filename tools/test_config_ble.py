@@ -44,7 +44,7 @@ async def main(addr, serial):
         check([p[0] for p in inf["pins"]] == gpios, "pin table gpio numbers")
         check(inf["nadc"] == nadc and all(p[1] < nadc for p in inf["pins"]), "ADC channels fit the chip's ADC1")
         cfg = await t.read_config()
-        check(len(cfg) == inf["size"] and struct.unpack_from("<HBBH", cfg) == (0x4B54, 7, inf["chip"], inf["size"]) and inf["size"] == G["size"], f"config header (version 7, chip {name}, {inf['size']} bytes)")
+        check(len(cfg) == inf["size"] and struct.unpack_from("<HBBH", cfg) == (0x4B54, 8, inf["chip"], inf["size"]) and inf["size"] == G["size"], f"config header (version 8, chip {name}, {inf['size']} bytes)")
         check(cfg[11] == bootg and cfg[12] == ledt and cfg[13] == ledg, "BOOT / LED defaults of the chip")
         check(struct.unpack_from("<I", cfg, OFF_CRC)[0] == zlib.crc32(bytes(cfg[10:])) & 0xFFFFFFFF, "stored CRC matches")
         orig = bytes(cfg)

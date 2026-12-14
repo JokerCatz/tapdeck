@@ -1,8 +1,8 @@
-# Config blob format, version 7
+# Config blob format, version 8
 
 One blob per chip, little endian, no padding. Stored in NVS (namespace `tapdeck`, key `cfg`) and exchanged with the web page. Source of truth:
 `main/config.h`. Any layout change bumps `version`. The size depends on the number of usable GPIOs `N` of the chip (the pin table in
-`main/pins.c`): **ESP32-C3 N = 13 → 3669 bytes, ESP32-S3 N = 31 → 5415 bytes, ESP32 N = 24 → 4736 bytes, ESP32-C6 N = 22 → 4542 bytes, ESP32-C5 N = 20 → 4348 bytes**. The firmware only accepts a blob made
+`main/pins.c`): **ESP32-C3 N = 13 → 3670 bytes, ESP32-S3 N = 31 → 5416 bytes, ESP32 N = 24 → 4737 bytes, ESP32-C6 N = 22 → 4543 bytes, ESP32-C5 N = 20 → 4349 bytes**. The firmware only accepts a blob made
 for its own chip (`chip` field); the web page converts a backup of another chip by GPIO number when restoring (`convertConfig` in `web/tapdeck.js`).
 
 **Buttons** are the `N` pins followed by the 64 keys of the key matrix: button index `N + row * 8 + column` (fixed stride 8, rows and columns 0..7). `NBTN = N + 64`.
@@ -11,7 +11,7 @@ for its own chip (`chip` field); the web page converts a backup of another chip 
 | Offset | Size | Field |
 |-------:|-----:|-------|
 | 0 | 2 | `magic` = 0x4B54 |
-| 2 | 1 | `version` = 7 (the web page migrates older saved files step by step, `MIGRATIONS` in `web/tapdeck.js`; versions up to 4 were ESP32-C3 only) |
+| 2 | 1 | `version` = 8 (the web page migrates older saved files step by step, `MIGRATIONS` in `web/tapdeck.js`; versions up to 4 were ESP32-C3 only) |
 | 3 | 1 | `chip`: image-header chip id of the firmware that wrote it (5 ESP32-C3, 9 ESP32-S3, 0 ESP32) |
 | 4 | 2 | `size` of the whole blob |
 | 6 | 4 | `crc` = CRC32 (zlib/IEEE, init and xor-out 0xFFFFFFFF) of bytes 10..size-1 |
@@ -34,8 +34,9 @@ for its own chip (`chip` field); the web page converts a backup of another chip 
 | after text | 5 x NBTN x 3 | long-press actions, plane-major, one per button index (`hold[plane][button]`, actions as below; none = no long press). Only for buttons: pins with the button role and matrix keys inside the matrix |
 | after hold | NBTN | long-press time per button index, units of 10 ms, 5..255 (default 25 = 250 ms) |
 | after that | N x 9 | analog extras per pin: `rate` u16 (units per second at full push, 1..2000), `curve` u8 (0 linear, 1 soft), `neg` action (3 bytes), `pos` action (3 bytes) |
+| last byte | 1 | `input_flags`: bit 0 only one key at a time (see below); other bits must be 0 |
 
-(ESP32-C3 offsets: pins 38, keymap 233, analog 1778, layout 1908, text 2064, hold 2320, long-press time 3475, analog extras 3552, size 3669.)
+(ESP32-C3 offsets: pins 38, keymap 233, analog 1778, layout 1908, text 2064, hold 2320, long-press time 3475, analog extras 3552, size 3670; the last byte is `input_flags`.)
 
 **Validation (firmware and page):** matrix: row and column positions (`peer` of a role 5 / 6 pin) each used once and numbered 0..n-1 without gaps, at most 8 rows and 8 columns, rows and columns both present or both absent, `mx_mode` <= 2, `mx_debounce` 1..50, a driven line cannot be on an input-only pin; matrix keys outside the matrix have no action, long press or layout cell; the BOOT and LED GPIOs cannot have a role (they are not keys); a pin without internal pull resistors (classic ESP32
 GPIO34..39) must have pull 0; an LED cannot sit on such a pin; `led_flags` colour order <= 5 and bit 7 clear; infrared pins: a pin the chip offers, not the BOOT or LED pin, not a key, transmit and receive different, transmit not on an input-only pin; an infrared action (also as a long press) needs a transmit pin; selector switch positions (role 7, `peer` = layer 1..3) each layer once.
@@ -81,5 +82,7 @@ pin, blanks allowed, one pin per cell. An encoder is drawn at its A pin (its B p
 **Safety net:** holding BOOT (GPIO9) for 3..10 s and letting go types the config page address, whatever the config says (10 s still means factory reset).
 
 **Selector switch (role 7):** a debounced input like a button (`pull`, `invert`, `debounce_ms`). While it is active the board is on layer `peer` (1..3); with none active it is on layer 0 (A). Several positions at once: the highest layer wins. It has no keymap entry and is not drawn in the layout. A key's "go to layer" action still works; the last change wins.
+
+**One key at a time (`input_flags` bit 0):** for hardware that cannot tell simultaneous keys apart (a remote's matrix without diodes, an unknown board). The first button or matrix key pressed owns the output; every other button is ignored until it is released, and so is its release (a key still held when the owner lets go does not start late). Encoders, analog inputs and selector switch positions are not affected. An Fn action (keymap or long press) is refused with this flag, since Fn needs a second key. Off by default.
 
 **Status LED patterns:** after a layer change `1 long (400 ms) + (layer + 1) short (100 ms)` flashes (bit 4); one 80 ms flash when a key sends something, e.g. a keystroke or an infrared signal (bit 5); a flash never interrupts the layer pattern.
